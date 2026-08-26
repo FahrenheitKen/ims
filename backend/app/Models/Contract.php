@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Contract extends Model
 {
@@ -16,9 +17,9 @@ class Contract extends Model
     protected function casts(): array
     {
         return [
-            'total_invested' => 'decimal:0',
+            'total_invested' => 'decimal:2',
             'interest_rate' => 'decimal:4',
-            'monthly_payout' => 'decimal:0',
+            'monthly_payout' => 'decimal:2',
             'start_date' => 'date',
             'end_date' => 'date',
         ];
@@ -54,17 +55,17 @@ class Contract extends Model
      */
     public static function generateContractId(Investor $investor): string
     {
-        $month = now()->format('m');
-        $year = now()->format('Y');
-        $base = "{$investor->investor_id}/{$month}/{$year}";
+        return DB::transaction(function () use ($investor) {
+            $month = now()->format('m');
+            $year = now()->format('Y');
+            $base = "{$investor->investor_id}/{$month}/{$year}";
 
-        $exists = static::where('contract_id', $base)->exists();
-        if (!$exists) {
-            return $base;
-        }
+            $count = static::where('contract_id', 'like', "{$base}%")->lockForUpdate()->count();
+            if ($count === 0) {
+                return $base;
+            }
 
-        // Append sequence number for duplicates in the same month
-        $count = static::where('contract_id', 'like', "{$base}%")->count();
-        return "{$base}-" . ($count + 1);
+            return "{$base}-" . ($count + 1);
+        });
     }
 }

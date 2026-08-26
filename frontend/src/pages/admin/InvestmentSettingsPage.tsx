@@ -3,7 +3,7 @@ import {
   Table, Button, Modal, Form, Input, InputNumber, Switch,
   Space, Popconfirm, message, Typography, Tag, Card,
 } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, CheckOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   getInvestmentPackages, createInvestmentPackage,
@@ -16,7 +16,9 @@ interface InvestmentPackage {
   min_amount: number;
   max_amount: number | null;
   interest_rate: number;
+  duration_months: number;
   features: string[];
+  description: string | null;
   is_active: boolean;
   sort_order: number;
 }
@@ -43,6 +45,7 @@ const InvestmentSettingsPage: React.FC = () => {
     form.setFieldsValue({
       is_active: true,
       sort_order: (packages?.length ?? 0) + 1,
+      duration_months: 12,
       features: ['Monthly interest payouts', '12-month contract', 'Investor portal access'],
     });
   };
@@ -54,7 +57,9 @@ const InvestmentSettingsPage: React.FC = () => {
       min_amount: pkg.min_amount,
       max_amount: pkg.max_amount ?? undefined,
       interest_rate: parseFloat((Number(pkg.interest_rate) * 100).toFixed(4)),
+      duration_months: pkg.duration_months ?? 12,
       features: pkg.features || [],
+      description: pkg.description || '',
       is_active: pkg.is_active,
       sort_order: pkg.sort_order,
     });
@@ -129,17 +134,20 @@ const InvestmentSettingsPage: React.FC = () => {
       ),
     },
     {
-      title: 'Features',
-      dataIndex: 'features',
-      key: 'features',
-      render: (v: string[]) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {(v || []).map((f, i) => (
-            <span key={i} style={{ fontSize: 12, color: '#475569', display: 'flex', alignItems: 'center', gap: 4 }}>
-              <CheckOutlined style={{ color: '#22c55e', fontSize: 10 }} /> {f}
-            </span>
-          ))}
-        </div>
+      title: 'Period',
+      dataIndex: 'duration_months',
+      key: 'duration_months',
+      width: 90,
+      render: (v: number) => (
+        <Tag style={{ fontWeight: 600, fontSize: 12 }}>{v ?? 12} Mo</Tag>
+      ),
+    },
+    {
+      title: 'Description',
+      dataIndex: 'description',
+      key: 'description',
+      render: (v: string | null) => (
+        <Text type="secondary" style={{ fontSize: 12 }}>{v || <em>Not set</em>}</Text>
       ),
     },
     {
@@ -219,7 +227,7 @@ const InvestmentSettingsPage: React.FC = () => {
               <InputNumber style={{ width: '100%' }} min={1} />
             </Form.Item>
             <Form.Item name="min_amount" label="Min Amount (KES)" rules={[{ required: true, message: 'Required' }]}>
-              <InputNumber
+              <InputNumber<number>
                 style={{ width: '100%' }}
                 min={0}
                 step={10000}
@@ -232,7 +240,7 @@ const InvestmentSettingsPage: React.FC = () => {
               label="Max Amount (KES)"
               extra="Leave blank for no upper limit"
             >
-              <InputNumber
+              <InputNumber<number>
                 style={{ width: '100%' }}
                 min={0}
                 step={10000}
@@ -259,6 +267,33 @@ const InvestmentSettingsPage: React.FC = () => {
               precision={4}
               addonAfter="%"
             />
+          </Form.Item>
+
+          <Form.Item
+            name="duration_months"
+            label="Investment Period (Months)"
+            rules={[
+              { required: true, message: 'Required' },
+              { type: 'number', min: 1, max: 600, message: 'Must be between 1–600' },
+            ]}
+            extra="Contract duration shown on the landing page calculator, e.g. 12, 18 or 24 months"
+          >
+            <InputNumber
+              style={{ width: '100%' }}
+              min={1}
+              max={600}
+              step={6}
+              precision={0}
+              addonAfter="Months"
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="description"
+            label="Landing Page Description"
+            extra="Shown on the landing page under this plan. Explain why this tier offers its rate."
+          >
+            <Input.TextArea rows={3} maxLength={500} showCount placeholder="e.g. Larger capital enables broader market exposure, unlocking higher monthly returns for you." />
           </Form.Item>
 
           <Form.Item label="Features">

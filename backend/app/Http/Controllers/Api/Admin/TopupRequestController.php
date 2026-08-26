@@ -25,7 +25,7 @@ class TopupRequestController extends Controller
             $query->where('status', $request->status);
         }
 
-        return response()->json($query->get());
+        return response()->json($query->paginate($request->input('per_page', 15)));
     }
 
     public function approve(Request $request, ContractTopupRequest $topupRequest): JsonResponse

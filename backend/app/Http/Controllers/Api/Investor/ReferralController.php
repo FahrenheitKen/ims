@@ -12,7 +12,7 @@ class ReferralController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $investor = $request->user();
+        $investor = $request->user('investor');
 
         // Get referral stats
         $referrals = Referral::with(['referred:id,first_name,second_name,investor_id,status,total_invested,created_at'])

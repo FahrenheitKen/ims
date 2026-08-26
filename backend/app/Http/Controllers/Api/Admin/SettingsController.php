@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Services\ActivityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -56,6 +57,8 @@ class SettingsController extends Controller
 
         $settings = Setting::pluck('value', 'key');
 
+        ActivityService::log($request->user()->id, null, 'settings_updated', 'General settings updated');
+
         return response()->json([
             'app_name' => $settings['app_name'] ?? 'KAP IMS',
             'app_logo' => $settings['app_logo'] ?? null,
@@ -71,7 +74,10 @@ class SettingsController extends Controller
             'commission_rate' => 'required|numeric|min:0|max:100',
         ]);
 
+        $oldRate = Setting::get('commission_rate', '1');
         Setting::set('commission_rate', (string) $request->input('commission_rate'));
+
+        ActivityService::log($request->user()->id, null, 'commission_rate_updated', "Commission rate changed from {$oldRate}% to {$request->input('commission_rate')}%");
 
         return response()->json([
             'commission_rate' => (float) $request->input('commission_rate'),

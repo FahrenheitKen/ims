@@ -10,8 +10,19 @@ class EnsureIsInvestor
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (!$request->user('investor') || !($request->user('investor') instanceof \App\Models\Investor)) {
+        $investor = $request->user('investor');
+        if (!$investor || !($investor instanceof \App\Models\Investor)) {
             return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
+        if ($investor->status !== 'active') {
+            \Illuminate\Support\Facades\Auth::guard('investor')->logout();
+            return response()->json(['message' => 'Account is not active'], 403);
+        }
+
+        // Enforce password change (allow only change-password and logout)
+        if (!$investor->password_changed && !$request->is('api/investor/change-password', 'api/investor/logout')) {
+            return response()->json(['message' => 'Password change required', 'password_change_required' => true], 403);
         }
 
         return $next($request);

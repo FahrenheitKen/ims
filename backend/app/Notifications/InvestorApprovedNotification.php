@@ -10,7 +10,7 @@ class InvestorApprovedNotification extends Notification
 {
     use Queueable;
 
-    public function __construct(public string $loginUrl) {}
+    public function __construct(public string $loginUrl, public string $tempPassword) {}
 
     public function via($notifiable): array
     {
@@ -25,7 +25,7 @@ class InvestorApprovedNotification extends Notification
             ->line('Great news! Your investor account has been approved.')
             ->line('You can now log in to your Investor Portal using the following credentials:')
             ->line('**Email:** ' . $notifiable->email)
-            ->line('**Password:** Your ID Number (' . $notifiable->id_number . ')')
+            ->line('**Temporary Password:** ' . $this->tempPassword)
             ->action('Log In to Your Portal', $this->loginUrl)
             ->line('For your security, you will be required to change your password upon first login.')
             ->line('Thank you for choosing Zig Capital Investment. We look forward to growing your wealth together!');

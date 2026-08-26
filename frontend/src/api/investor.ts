@@ -36,5 +36,25 @@ export const requestNewContract = (data: { amount: number; note?: string }) =>
   apiClient.post('/investor/new-contract-request', data);
 export const getMyNewContractRequests = () => apiClient.get('/investor/new-contract-requests');
 
+// Wallet
+export const getWallet = () => apiClient.get('/investor/wallet');
+export const requestWithdrawal = (data: { amount: number; phone_number: string }) =>
+  apiClient.post('/investor/wallet/withdraw', data);
+export const getWithdrawals = (page = 1) => apiClient.get('/investor/wallet/withdrawals', { params: { page } });
+
+// Pre-registration (public, no auth)
+export const preRegister = (data: { email: string; country: string }) =>
+  apiClient.post('/investor/pre-register', data);
+export const verifyRegistrationToken = (token: string) =>
+  apiClient.post('/investor/verify-registration', { token });
+export const sendOtp = (phone: string) =>
+  apiClient.post('/investor/send-otp', { phone });
+export const verifyOtp = (phone: string, code: string) =>
+  apiClient.post('/investor/verify-otp', { phone, code });
+
+// KYC (public, requires registration token)
+export const getKycAccessToken = (registrationToken: string) =>
+  apiClient.post('/investor/kyc/token', { registration_token: registrationToken });
+
 // Public (no auth)
 export const getPublicInvestmentPackages = () => apiClient.get('/investment-packages');

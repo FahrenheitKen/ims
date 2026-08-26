@@ -155,6 +155,9 @@ export interface DashboardData {
   total_due_payout: number;
   total_payout_paid: number;
   total_overdue: number;
+  active_contracts: number;
+  total_investors: number;
+  pending_payouts: number;
 }
 
 export interface PaginatedResponse<T> {

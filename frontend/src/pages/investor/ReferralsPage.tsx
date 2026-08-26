@@ -13,9 +13,22 @@ const ReferralsPage: React.FC = () => {
     queryFn: () => getInvestorReferrals().then((r) => r.data),
   });
 
-  const copyCode = () => {
-    if (data?.referral_code) {
-      navigator.clipboard.writeText(data.referral_code);
+  const copyCode = async () => {
+    const code = data?.referral_code;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      message.success('Referral code copied!');
+    } catch {
+      // Fallback for non-HTTPS or unsupported browsers
+      const textarea = document.createElement('textarea');
+      textarea.value = code;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
       message.success('Referral code copied!');
     }
   };

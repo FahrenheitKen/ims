@@ -41,8 +41,9 @@ class ContractController extends Controller
             $query->where('investor_id', $investorId);
         }
 
+        $perPage = min((int) $request->input('per_page', 15), 100);
         $contracts = $query->orderByDesc('created_at')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($perPage);
 
         return response()->json($contracts);
     }
@@ -105,6 +106,100 @@ class ContractController extends Controller
         );
 
         return response()->json($contract->fresh()->load('investor:id,investor_id,first_name,second_name,last_name'), 201);
+    }
+
+    /**
+     * Update a contract's invested amount, rate, and/or start date, then recalculate.
+     */
+    public function update(Request $request, Contract $contract): JsonResponse
+    {
+        $validated = $request->validate([
+            'total_invested' => 'required|numeric|min:50000',
+            'interest_rate' => 'required|numeric|min:0|max:100',
+            'start_date' => 'required|date',
+        ]);
+
+        $amount = (float) $validated['total_invested'];
+        $rate = (float) $validated['interest_rate'] / 100;
+        $start = \Carbon\Carbon::parse($validated['start_date']);
+        $end = $start->copy()->addYear();
+        $monthlyPayout = InvestmentService::calculateMonthlyPayout($amount, $rate);
+
+        $contract->update([
+            'total_invested' => $amount,
+            'interest_rate' => $rate,
+            'monthly_payout' => $monthlyPayout,
+            'start_date' => $start,
+            'end_date' => $end,
+        ]);
+
+        // Rebuild payout schedules: delete unpaid ones and regenerate
+        $contract->payoutSchedules()
+            ->whereIn('status', ['pending', 'overdue'])
+            ->each(function ($schedule) {
+                $schedule->paymentAllocations()->delete();
+                $schedule->delete();
+            });
+
+        $remaining = 12 - $contract->payoutSchedules()->count();
+        if ($remaining > 0) {
+            $lastSchedule = $contract->payoutSchedules()->orderByDesc('due_date')->first();
+            $nextStart = $lastSchedule ? \Carbon\Carbon::parse($lastSchedule->due_date) : $start;
+            $this->investmentService->generateScheduleEntries($contract->investor, $nextStart, $remaining, $monthlyPayout, $contract);
+        }
+
+        $this->investmentService->updateInvestorAggregates($contract->investor);
+
+        ActivityService::log(
+            $request->user()->id,
+            $contract->investor_id,
+            'contract_edited',
+            "Contract {$contract->contract_id} updated: amount={$amount}, rate={$validated['interest_rate']}%"
+        );
+
+        return response()->json($contract->fresh()->load('investor:id,investor_id,first_name,second_name,last_name'));
+    }
+
+    /**
+     * Hard-delete a contract and all associated records.
+     */
+    public function destroy(Request $request, Contract $contract): JsonResponse
+    {
+        $investorId = $contract->investor_id;
+        $contractLabel = $contract->contract_id;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($contract) {
+            // Delete allocations via payout schedules
+            $payoutIds = $contract->payoutSchedules()->pluck('id');
+            \App\Models\PaymentAllocation::whereIn('payout_schedule_id', $payoutIds)->delete();
+
+            // Delete payout schedules
+            $contract->payoutSchedules()->delete();
+
+            // Delete investment transactions
+            $contract->investmentTransactions()->delete();
+
+            // Delete topup requests
+            \App\Models\ContractTopupRequest::where('contract_id', $contract->id)->delete();
+
+            // Delete the contract
+            $contract->delete();
+        });
+
+        // Recalculate investor aggregates
+        $investor = Investor::find($investorId);
+        if ($investor) {
+            $this->investmentService->updateInvestorAggregates($investor);
+        }
+
+        ActivityService::log(
+            $request->user()->id,
+            $investorId,
+            'contract_deleted',
+            "Contract {$contractLabel} permanently deleted"
+        );
+
+        return response()->json(['message' => 'Contract deleted successfully']);
     }
 
     /**

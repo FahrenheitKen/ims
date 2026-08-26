@@ -51,7 +51,7 @@ class AuthController extends Controller
     {
         $request->validate([
             'current_password' => 'required',
-            'new_password' => 'required|min:8|confirmed',
+            'new_password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(8)->mixedCase()->numbers()],
         ]);
 
         $investor = $request->user('investor');
@@ -60,10 +60,9 @@ class AuthController extends Controller
             return response()->json(['message' => 'Current password is incorrect'], 422);
         }
 
-        $investor->update([
-            'password' => $request->new_password,
-            'password_changed' => true,
-        ]);
+        $investor->password = Hash::make($request->new_password);
+        $investor->password_changed = true;
+        $investor->save();
 
         return response()->json(['message' => 'Password changed successfully']);
     }
@@ -105,17 +104,16 @@ class AuthController extends Controller
         $request->validate([
             'token' => 'required',
             'email' => 'required|email',
-            'password' => 'required|min:8|confirmed',
+            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(8)->mixedCase()->numbers()],
         ]);
 
         $status = Password::broker('investors')->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (Investor $investor, string $password) {
-                $investor->update([
-                    'password' => $password,
-                    'password_changed' => true,
-                    'remember_token' => Str::random(60),
-                ]);
+                $investor->password = Hash::make($password);
+                $investor->password_changed = true;
+                $investor->remember_token = Str::random(60);
+                $investor->save();
             }
         );
 

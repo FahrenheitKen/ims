@@ -25,7 +25,7 @@ class TopUpController extends Controller
 
         $contract = null;
         if (!empty($validated['contract_id'])) {
-            $contract = Contract::findOrFail($validated['contract_id']);
+            $contract = $investor->contracts()->findOrFail($validated['contract_id']);
         }
 
         $this->investmentService->processTopUp(

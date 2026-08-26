@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Table, Input, Select, Tag, Space, Typography, Button } from 'antd';
-import { SearchOutlined, EyeOutlined, FileProtectOutlined } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
+import { Table, Input, Select, Tag, Space, Typography, Button, Dropdown, Modal, Form, InputNumber, DatePicker, message } from 'antd';
+import { SearchOutlined, EyeOutlined, EditOutlined, DeleteOutlined, DownOutlined, FileProtectOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { getContracts } from '../../api/admin';
+import { getContracts, updateContract, deleteContract } from '../../api/admin';
 import { formatCurrency, formatDate, formatRate } from '../../utils/format';
 import type { Contract } from '../../types';
+import dayjs from 'dayjs';
 
 const { Title } = Typography;
 
@@ -20,26 +21,93 @@ const ContractsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<string>('');
   const [page, setPage] = useState(1);
+  const [editModal, setEditModal] = useState(false);
+  const [editingContract, setEditingContract] = useState<Contract | null>(null);
+  const [form] = Form.useForm();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
     queryKey: ['contracts', search, status, page],
     queryFn: () => getContracts({ search, status: status || undefined, page, per_page: 15 }).then(r => r.data),
   });
 
+  const editMutation = useMutation({
+    mutationFn: (values: { total_invested: number; interest_rate: number; start_date: string }) =>
+      updateContract(editingContract!.id, values),
+    onSuccess: () => {
+      message.success('Contract updated successfully');
+      setEditModal(false);
+      setEditingContract(null);
+      queryClient.invalidateQueries({ queryKey: ['contracts'] });
+    },
+    onError: (err: any) => message.error(err.response?.data?.message || 'Failed to update contract'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => deleteContract(id),
+    onSuccess: () => {
+      message.success('Contract deleted successfully');
+      queryClient.invalidateQueries({ queryKey: ['contracts'] });
+    },
+    onError: (err: any) => message.error(err.response?.data?.message || 'Failed to delete contract'),
+  });
+
+  const openEdit = (record: Contract) => {
+    setEditingContract(record);
+    form.setFieldsValue({
+      total_invested: Number(record.total_invested),
+      interest_rate: Number((Number(record.interest_rate) * 100).toFixed(2)),
+      start_date: dayjs(record.start_date),
+    });
+    setEditModal(true);
+  };
+
+  const handleEdit = () => {
+    form.validateFields().then(values => {
+      editMutation.mutate({
+        total_invested: values.total_invested,
+        interest_rate: values.interest_rate,
+        start_date: values.start_date.format('YYYY-MM-DD'),
+      });
+    });
+  };
+
+  const confirmDelete = (record: Contract) => {
+    Modal.confirm({
+      title: 'Delete Contract',
+      icon: <ExclamationCircleOutlined />,
+      content: `Are you sure you want to permanently delete contract ${record.contract_id}? This will remove all associated payout schedules, transactions, and allocations. This action cannot be undone.`,
+      okText: 'Delete',
+      okType: 'danger',
+      onOk: () => deleteMutation.mutateAsync(record.id),
+    });
+  };
+
   const columns = [
     {
       title: 'Actions',
       key: 'actions',
-      width: 80,
+      width: 110,
       render: (_: unknown, record: Contract) => (
-        <Button
-          type="link"
-          icon={<EyeOutlined />}
-          onClick={() => navigate(`/admin/contracts/${record.id}`)}
+        <Dropdown
+          menu={{
+            items: [
+              { key: 'view', icon: <EyeOutlined />, label: 'View' },
+              { key: 'edit', icon: <EditOutlined />, label: 'Edit' },
+              { type: 'divider' },
+              { key: 'delete', icon: <DeleteOutlined />, label: 'Delete', danger: true },
+            ],
+            onClick: ({ key }) => {
+              if (key === 'view') navigate(`/admin/contracts/${record.id}`);
+              if (key === 'edit') openEdit(record);
+              if (key === 'delete') confirmDelete(record);
+            },
+          }}
+          trigger={['click']}
         >
-          View
-        </Button>
+          <Button size="small" type="primary">Actions <DownOutlined /></Button>
+        </Dropdown>
       ),
     },
     {
@@ -143,6 +211,27 @@ const ContractsPage: React.FC = () => {
         scroll={{ x: 800 }}
         size="small"
       />
+
+      <Modal
+        title={`Edit Contract — ${editingContract?.contract_id || ''}`}
+        open={editModal}
+        onCancel={() => { setEditModal(false); setEditingContract(null); }}
+        onOk={handleEdit}
+        confirmLoading={editMutation.isPending}
+        okText="Save"
+      >
+        <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
+          <Form.Item name="total_invested" label="Invested Amount" rules={[{ required: true, message: 'Required' }]}>
+            <InputNumber style={{ width: '100%' }} min={50000} step={10000} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={v => v!.replace(/,/g, '') as any} />
+          </Form.Item>
+          <Form.Item name="interest_rate" label="Interest Rate (%)" rules={[{ required: true, message: 'Required' }]}>
+            <InputNumber style={{ width: '100%' }} min={0} max={100} step={0.5} precision={2} />
+          </Form.Item>
+          <Form.Item name="start_date" label="Start Date" rules={[{ required: true, message: 'Required' }]}>
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };

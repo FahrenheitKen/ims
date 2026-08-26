@@ -6,6 +6,10 @@ export const adminLogin = async (email: string, password: string) => {
   await getCsrfCookie();
   return apiClient.post('/admin/login', { email, password });
 };
+export const adminVerifyMfa = async (email: string, code: string) => {
+  await getCsrfCookie();
+  return apiClient.post('/admin/verify-mfa', { email, code });
+};
 export const adminLogout = () => apiClient.post('/admin/logout');
 export const getAdminUser = () => apiClient.get('/admin/user');
 export const updateAdminProfile = (data: { name: string; email: string }) =>
@@ -94,6 +98,10 @@ export const getInvestorContracts = (investorId: number) =>
   apiClient.get<Contract[]>(`/admin/investors/${investorId}/contracts`);
 export const createContract = (investorId: number, data: { amount: number; start_date?: string; custom_interest_rate?: number }) =>
   apiClient.post(`/admin/investors/${investorId}/contracts`, data);
+export const updateContract = (contractId: number, data: { total_invested: number; interest_rate: number; start_date: string }) =>
+  apiClient.put(`/admin/contracts/${contractId}`, data);
+export const deleteContract = (contractId: number) =>
+  apiClient.delete(`/admin/contracts/${contractId}`);
 export const renewContract = (investorId: number) =>
   apiClient.post(`/admin/investors/${investorId}/renew`);
 

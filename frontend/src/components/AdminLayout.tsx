@@ -68,7 +68,7 @@ const AdminLayout: React.FC = () => {
   const totalNotifs = notifications?.total ?? 0;
 
   const handleLogout = async () => {
-    await adminLogout();
+    try { await adminLogout(); } catch { /* ignore network errors */ }
     setAdminUser(null);
     navigate('/admin/login');
   };
@@ -197,7 +197,7 @@ const AdminLayout: React.FC = () => {
               open={notifOpen}
               onOpenChange={setNotifOpen}
               placement="bottomRight"
-              styles={{ body: { padding: 0 } }}
+              styles={{ content: { padding: 0 } }}
             >
               <Badge count={totalNotifs} size="small" offset={[-2, 2]}>
                 <Button

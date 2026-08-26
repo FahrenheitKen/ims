@@ -3,9 +3,6 @@ import { Form, Input, Button, message, Modal, Typography } from 'antd';
 import {
   LockOutlined,
   MailOutlined,
-  BankOutlined,
-  SafetyCertificateOutlined,
-  RiseOutlined,
   ArrowLeftOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -70,101 +67,41 @@ const InvestorLoginPage: React.FC = () => {
 
   return (
     <div className="login-container" style={{ display: 'flex', minHeight: '100vh', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
-      {/* Left Panel - Branding */}
+      {/* Left Panel - Image */}
       <div
         className="login-branding"
         style={{
-          flex: '0 0 45%',
-          background: 'linear-gradient(160deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
+          flex: '0 0 40%',
+          backgroundImage: 'linear-gradient(to bottom, rgba(26,26,46,0.4) 0%, rgba(15,52,96,0.5) 100%), url(/register-bg.jpg)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'center',
-          padding: '60px 48px',
+          justifyContent: 'flex-end',
+          padding: 0,
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        {/* Decorative circles */}
-        <div style={{ position: 'absolute', top: -80, right: -80, width: 250, height: 250, borderRadius: '50%', background: 'rgba(99,102,241,0.08)' }} />
-        <div style={{ position: 'absolute', bottom: -60, left: -60, width: 200, height: 200, borderRadius: '50%', background: 'rgba(37,99,235,0.08)' }} />
-
-        {/* Back to home */}
-        <div style={{ position: 'absolute', top: 32, left: 40 }}>
+        <div style={{ position: 'absolute', top: 32, left: 36, zIndex: 1 }}>
           <Button
             type="text"
             icon={<ArrowLeftOutlined />}
             onClick={() => navigate('/')}
-            style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, padding: '4px 0' }}
+            style={{ color: 'rgba(255,255,255,0.85)', fontSize: 14, padding: '4px 0', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
           >
             Back to Home
           </Button>
         </div>
-
-        {/* Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 48 }}>
-          <div
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 14,
-              background: 'linear-gradient(135deg, #6366f1, #2563eb)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <BankOutlined style={{ color: '#fff', fontSize: 24 }} />
-          </div>
-          <div>
-            <div style={{ color: '#fff', fontSize: 20, fontWeight: 700, lineHeight: 1.2 }}>Zig Capital</div>
-            <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, letterSpacing: 1.5, textTransform: 'uppercase' }}>Investment Ltd</div>
-          </div>
-        </div>
-
-        {/* Tagline */}
-        <Title level={2} style={{ color: '#fff', fontWeight: 700, margin: '0 0 16px', lineHeight: 1.3, fontSize: 32 }}>
-          Welcome to Your<br />Investor Portal
-        </Title>
-        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 16, lineHeight: 1.7, display: 'block', marginBottom: 40, maxWidth: 380 }}>
-          Monitor your investments, track payouts, and access your financial documents — all in one place.
-        </Text>
-
-        {/* Feature bullets */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {[
-            { icon: <RiseOutlined />, title: 'Track Returns', desc: 'View your monthly payouts and investment growth in real time.' },
-            { icon: <SafetyCertificateOutlined />, title: 'Secure Access', desc: 'Your data is protected with enterprise-grade security.' },
-            { icon: <BankOutlined />, title: 'Full Transparency', desc: 'Access your payment schedules, history, and documents anytime.' },
-          ].map((item, i) => (
-            <div key={i} style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-              <div
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 10,
-                  background: 'rgba(99,102,241,0.15)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 18,
-                  color: '#818cf8',
-                  flexShrink: 0,
-                }}
-              >
-                {item.icon}
-              </div>
-              <div>
-                <div style={{ color: '#fff', fontWeight: 600, fontSize: 14, marginBottom: 2 }}>{item.title}</div>
-                <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 13, lineHeight: 1.5 }}>{item.desc}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <div style={{ position: 'absolute', bottom: 32, left: 48, right: 48 }}>
-          <div style={{ color: 'rgba(255,255,255,0.25)', fontSize: 12 }}>
-            All Rights Reserved by Zig Capital Investment Ltd.
+        <div style={{ padding: '60px 36px 32px', background: 'linear-gradient(to top, rgba(26,26,46,0.95) 0%, rgba(26,26,46,0.7) 60%, transparent 100%)' }}>
+          <Title level={2} style={{ color: '#fff', fontWeight: 700, margin: '0 0 8px', lineHeight: 1.3, fontSize: 26 }}>
+            Welcome Back
+          </Title>
+          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 1.6, display: 'block' }}>
+            Sign in to monitor your investments, track payouts, and manage your portfolio.
+          </Text>
+          <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, marginTop: 20 }}>
+            Zig Capital Investment Ltd.
           </div>
         </div>
       </div>
@@ -298,12 +235,12 @@ const InvestorLoginPage: React.FC = () => {
             lineHeight: 1.6,
           }}
         >
-          For your security, you must change your password on first login. Your current password is your ID number.
+          For your security, you must change your password on first login.
         </div>
         <Form form={pwForm} layout="vertical" onFinish={onChangePassword} size="large">
           <Form.Item
             name="current_password"
-            label={<span style={{ fontWeight: 500 }}>Current Password (ID Number)</span>}
+            label={<span style={{ fontWeight: 500 }}>Current Password</span>}
             rules={[{ required: true, message: 'Enter your current password' }]}
           >
             <Input.Password style={{ borderRadius: 10 }} />

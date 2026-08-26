@@ -20,28 +20,31 @@ class Investor extends Authenticatable
      */
     public function sendPasswordResetNotification($token): void
     {
-        $url = 'http://localhost:5173/investor/reset-password?token=' . $token . '&email=' . urlencode($this->email);
+        $url = config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173'))
+            . '/investor/reset-password?token=' . $token . '&email=' . urlencode($this->email);
         $this->notify(new \App\Notifications\InvestorResetPasswordNotification($url));
     }
 
     protected $fillable = [
         'investor_id', 'prefix', 'first_name', 'second_name', 'last_name',
-        'phone', 'id_number', 'other_phone', 'email', 'address', 'city', 'country',
+        'date_of_birth', 'phone', 'phone_verified', 'id_number', 'id_type', 'id_verified',
+        'other_phone', 'email', 'address', 'address_verified', 'city', 'country',
+        'latitude', 'longitude',
         'tax_id', 'next_of_kin_name', 'next_of_kin_phone', 'next_of_kin_relationship',
         'bank_name', 'bank_account', 'bank_branch',
         'total_invested', 'interest_rate', 'monthly_payout',
-        'start_date', 'end_date', 'password', 'password_changed', 'status',
-        'referral_code', 'referred_by_code',
+        'start_date', 'end_date', 'password_changed', 'status',
+        'referral_code', 'referred_by_code', 'password',
     ];
 
-    protected $hidden = ['password'];
+    protected $hidden = ['password', 'id_number', 'bank_account', 'tax_id'];
 
     protected function casts(): array
     {
         return [
-            'total_invested' => 'decimal:0',
+            'total_invested' => 'decimal:2',
             'interest_rate' => 'decimal:4',
-            'monthly_payout' => 'decimal:0',
+            'monthly_payout' => 'decimal:2',
             'start_date' => 'date',
             'end_date' => 'date',
             'password' => 'hashed',
@@ -91,6 +94,21 @@ class Investor extends Authenticatable
     public function contracts(): HasMany
     {
         return $this->hasMany(Contract::class);
+    }
+
+    public function wallet()
+    {
+        return $this->hasOne(Wallet::class);
+    }
+
+    public function withdrawalRequests(): HasMany
+    {
+        return $this->hasMany(WithdrawalRequest::class);
+    }
+
+    public function getOrCreateWallet(): Wallet
+    {
+        return $this->wallet ?? Wallet::create(['investor_id' => $this->id]);
     }
 
     // Referral relationships

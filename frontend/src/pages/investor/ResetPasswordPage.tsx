@@ -13,6 +13,13 @@ const ResetPasswordPage: React.FC = () => {
   const token = searchParams.get('token') || '';
   const email = searchParams.get('email') || '';
 
+  // Clear sensitive token from URL to prevent leakage via browser history/referrer
+  React.useEffect(() => {
+    if (token && email) {
+      window.history.replaceState({}, '', '/investor/reset-password');
+    }
+  }, [token, email]);
+
   if (!token || !email) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: '#f0f2f5' }}>

@@ -9,14 +9,29 @@ use Illuminate\Support\Facades\Route;
 Route::get('/settings', [Admin\SettingsController::class, 'index']);
 Route::get('/investment-packages', [Admin\InvestmentPackageController::class, 'publicIndex']);
 
-// Admin Auth (public)
-Route::post('/admin/login', [Admin\AuthController::class, 'login']);
+// Admin Auth (public, rate-limited)
+Route::post('/admin/login', [Admin\AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/admin/verify-mfa', [Admin\AuthController::class, 'verifyMfa'])->middleware('throttle:5,1');
 
-// Investor Auth (public)
-Route::post('/investor/login', [Investor\AuthController::class, 'login']);
-Route::post('/investor/register', [Investor\RegisterController::class, 'store']);
-Route::post('/investor/forgot-password', [Investor\AuthController::class, 'forgotPassword']);
-Route::post('/investor/reset-password', [Investor\AuthController::class, 'resetPassword']);
+// Investor Auth (public, rate-limited)
+Route::post('/investor/login', [Investor\AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/investor/register', [Investor\RegisterController::class, 'store'])->middleware('throttle:3,1');
+Route::post('/investor/forgot-password', [Investor\AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
+Route::post('/investor/reset-password', [Investor\AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+
+// Investor Pre-Registration (public, rate-limited)
+Route::post('/investor/pre-register', [Investor\PreRegisterController::class, 'preRegister'])->middleware('throttle:5,1');
+Route::post('/investor/verify-registration', [Investor\PreRegisterController::class, 'verifyToken'])->middleware('throttle:10,1');
+Route::post('/investor/send-otp', [Investor\PreRegisterController::class, 'sendOtp'])->middleware('throttle:5,1');
+Route::post('/investor/verify-otp', [Investor\PreRegisterController::class, 'verifyOtp'])->middleware('throttle:10,1');
+
+// Sumsub KYC (public)
+Route::post('/investor/kyc/token', [Investor\KycController::class, 'getAccessToken'])->middleware('throttle:10,1');
+Route::post('/webhooks/sumsub', [\App\Http\Controllers\Api\SumsubWebhookController::class, 'handle']);
+
+// M-Pesa Callbacks (public, called by Safaricom)
+Route::post('/mpesa/b2c/result', [\App\Http\Controllers\Api\MpesaCallbackController::class, 'b2cResult']);
+Route::post('/mpesa/b2c/timeout', [\App\Http\Controllers\Api\MpesaCallbackController::class, 'b2cTimeout']);
 
 // Admin Routes (protected)
 Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function () {
@@ -70,6 +85,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function ()
     // Contracts
     Route::get('/contracts', [Admin\ContractController::class, 'index']);
     Route::get('/contracts/{contract}', [Admin\ContractController::class, 'show']);
+    Route::put('/contracts/{contract}', [Admin\ContractController::class, 'update']);
+    Route::delete('/contracts/{contract}', [Admin\ContractController::class, 'destroy']);
     Route::get('/investors/{investor}/contracts', [Admin\ContractController::class, 'investorContracts']);
     Route::post('/investors/{investor}/contracts', [Admin\ContractController::class, 'store']);
     Route::post('/investors/{investor}/renew', [Admin\ContractController::class, 'renew']);
@@ -93,6 +110,12 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function ()
     Route::post('/settings', [Admin\SettingsController::class, 'update']);
     Route::post('/settings/commission', [Admin\SettingsController::class, 'updateCommission']);
 
+    // Wallets
+    Route::get('/wallets', [Admin\WalletController::class, 'index']);
+    Route::get('/wallets/{investor}', [Admin\WalletController::class, 'show']);
+    Route::post('/wallets/{investor}/credit', [Admin\WalletController::class, 'manualCredit']);
+    Route::get('/withdrawal-requests', [Admin\WalletController::class, 'withdrawalRequests']);
+
     // Investment Packages
     Route::get('/investment-packages', [Admin\InvestmentPackageController::class, 'index']);
     Route::post('/investment-packages', [Admin\InvestmentPackageController::class, 'store']);
@@ -101,7 +124,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function ()
 });
 
 // Investor Portal Routes (protected)
-Route::prefix('investor')->middleware(['auth:investor'])->group(function () {
+Route::prefix('investor')->middleware(['auth:investor', 'investor'])->group(function () {
     Route::post('/logout', [Investor\AuthController::class, 'logout']);
     Route::get('/user', [Investor\AuthController::class, 'user']);
     Route::post('/change-password', [Investor\AuthController::class, 'changePassword']);
@@ -120,4 +143,9 @@ Route::prefix('investor')->middleware(['auth:investor'])->group(function () {
     Route::get('/topup-requests', [Investor\ContractController::class, 'myTopupRequests']);
     Route::post('/new-contract-request', [Investor\ContractController::class, 'newContractRequest']);
     Route::get('/new-contract-requests', [Investor\ContractController::class, 'myNewContractRequests']);
+
+    // Wallet
+    Route::get('/wallet', [Investor\WalletController::class, 'index']);
+    Route::post('/wallet/withdraw', [Investor\WalletController::class, 'withdraw']);
+    Route::get('/wallet/withdrawals', [Investor\WalletController::class, 'withdrawals']);
 });

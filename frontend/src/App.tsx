@@ -1,35 +1,47 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, Spin } from 'antd';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SettingsProvider } from './contexts/SettingsContext';
+import ErrorBoundary from './components/ErrorBoundary';
 
+// Landing page is the public entry point — keep it eager for fast first paint.
+import LandingPage from './pages/LandingPage';
+
+// Everything below the auth walls (and the heavy xlsx/jspdf export code they
+// pull in) is code-split so a visitor to the landing page never downloads it.
 // Layouts
-import AdminLayout from './components/AdminLayout';
-import InvestorLayout from './components/InvestorLayout';
+const AdminLayout = lazy(() => import('./components/AdminLayout'));
+const InvestorLayout = lazy(() => import('./components/InvestorLayout'));
 
 // Admin Pages
-import AdminLoginPage from './pages/admin/LoginPage';
-import DashboardPage from './pages/admin/DashboardPage';
-import InvestorsPage from './pages/admin/InvestorsPage';
-import InvestorDetailPage from './pages/admin/InvestorDetailPage';
-import ReportsPage from './pages/admin/ReportsPage';
-import ProfilePage from './pages/admin/ProfilePage';
-import SettingsPage from './pages/admin/SettingsPage';
-import InvestmentSettingsPage from './pages/admin/InvestmentSettingsPage';
-import ContractsPage from './pages/admin/ContractsPage';
-import ContractDetailPage from './pages/admin/ContractDetailPage';
+const AdminLoginPage = lazy(() => import('./pages/admin/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/admin/DashboardPage'));
+const InvestorsPage = lazy(() => import('./pages/admin/InvestorsPage'));
+const InvestorDetailPage = lazy(() => import('./pages/admin/InvestorDetailPage'));
+const ReportsPage = lazy(() => import('./pages/admin/ReportsPage'));
+const ProfilePage = lazy(() => import('./pages/admin/ProfilePage'));
+const SettingsPage = lazy(() => import('./pages/admin/SettingsPage'));
+const InvestmentSettingsPage = lazy(() => import('./pages/admin/InvestmentSettingsPage'));
+const ContractsPage = lazy(() => import('./pages/admin/ContractsPage'));
+const ContractDetailPage = lazy(() => import('./pages/admin/ContractDetailPage'));
 
 // Investor Pages
-import InvestorLoginPage from './pages/investor/LoginPage';
-import InvestorDashboardPage from './pages/investor/DashboardPage';
-import InvestorProfilePage from './pages/investor/ProfilePage';
-import InvestorContractsPage from './pages/investor/ContractsPage';
-import InvestorResetPasswordPage from './pages/investor/ResetPasswordPage';
-import InvestorRegisterPage from './pages/investor/RegisterPage';
-import InvestorReferralsPage from './pages/investor/ReferralsPage';
-import LandingPage from './pages/LandingPage';
+const InvestorLoginPage = lazy(() => import('./pages/investor/LoginPage'));
+const InvestorDashboardPage = lazy(() => import('./pages/investor/DashboardPage'));
+const InvestorProfilePage = lazy(() => import('./pages/investor/ProfilePage'));
+const InvestorContractsPage = lazy(() => import('./pages/investor/ContractsPage'));
+const InvestorResetPasswordPage = lazy(() => import('./pages/investor/ResetPasswordPage'));
+const InvestorRegisterPage = lazy(() => import('./pages/investor/RegisterPage'));
+const InvestorReferralsPage = lazy(() => import('./pages/investor/ReferralsPage'));
+const InvestorWalletPage = lazy(() => import('./pages/investor/WalletPage'));
+
+const RouteFallback: React.FC = () => (
+  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+    <Spin size="large" />
+  </div>
+);
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -37,25 +49,27 @@ const queryClient = new QueryClient({
 
 const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { adminUser, loading } = useAuth();
-  if (loading) return <div>Loading...</div>;
+  if (loading) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><Spin size="large" /></div>;
   if (!adminUser) return <Navigate to="/admin/login" replace />;
   return <>{children}</>;
 };
 
 const InvestorRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { investorUser, loading } = useAuth();
-  if (loading) return <div>Loading...</div>;
+  if (loading) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><Spin size="large" /></div>;
   if (!investorUser) return <Navigate to="/investor/login" replace />;
   return <>{children}</>;
 };
 
 const App: React.FC = () => {
   return (
+    <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
       <ConfigProvider theme={{ token: { colorPrimary: '#1677ff' } }}>
         <SettingsProvider>
         <BrowserRouter>
           <AuthProvider>
+            <Suspense fallback={<RouteFallback />}>
             <Routes>
               {/* Admin Routes */}
               <Route path="/admin/login" element={<AdminLoginPage />} />
@@ -78,6 +92,7 @@ const App: React.FC = () => {
               <Route path="/investor" element={<InvestorRoute><InvestorLayout /></InvestorRoute>}>
                 <Route index element={<InvestorDashboardPage />} />
                 <Route path="contracts" element={<InvestorContractsPage />} />
+                <Route path="wallet" element={<InvestorWalletPage />} />
                 <Route path="referrals" element={<InvestorReferralsPage />} />
                 <Route path="profile" element={<InvestorProfilePage />} />
               </Route>
@@ -86,11 +101,13 @@ const App: React.FC = () => {
               <Route path="/" element={<LandingPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           </AuthProvider>
         </BrowserRouter>
         </SettingsProvider>
       </ConfigProvider>
     </QueryClientProvider>
+    </ErrorBoundary>
   );
 };
 

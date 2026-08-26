@@ -7,7 +7,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <title>frontend</title>
+    <!-- Preload the hero background (LCP element) so it starts fetching immediately -->
+    <link rel="preload" as="image" href="/hero-bg.jpg" fetchpriority="high" />
+    <!-- Warm up connections to the live market-data APIs used by the ticker -->
+    <link rel="dns-prefetch" href="https://api.frankfurter.dev" />
+    <link rel="dns-prefetch" href="https://api.gold-api.com" />
+    <link rel="dns-prefetch" href="https://api.coingecko.com" />
+    <title>Zig Capital Investment — Grow Your Wealth</title>
+    <meta name="description" content="Earn up to 12% monthly returns with Zig Capital Investment. Transparent, secure, and professionally managed investment plans." />
   </head>
   <body>
     <div id="root"></div>

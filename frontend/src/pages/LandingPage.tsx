@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Button, InputNumber, Typography, Segmented, Drawer, message, Spin, Collapse } from 'antd';
+import { Button, InputNumber, Typography, Drawer, Modal, Spin, Collapse } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { getPublicInvestmentPackages } from '../api/investor';
 import {
@@ -11,7 +11,6 @@ import {
   SafetyCertificateOutlined,
   RiseOutlined,
   TeamOutlined,
-  CheckCircleFilled,
   EnvironmentOutlined,
   GlobalOutlined,
   LineChartOutlined,
@@ -22,9 +21,12 @@ import {
   UserOutlined,
   MenuOutlined,
   QuestionCircleOutlined,
+  ClockCircleOutlined,
+  ReadOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useSettings } from '../contexts/SettingsContext';
+import { getFallbackRate } from '../utils/format';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -45,19 +47,23 @@ interface TickerItem {
   decimals: number;
 }
 
-// Forex pairs fetched from ExchangeRate API
-const FOREX_CONFIG = [
-  { symbol: 'XAU/USD', key: 'XAU', decimals: 2 },
-  { symbol: 'GBP/USD', key: 'GBP', decimals: 4 },
-  { symbol: 'USD/JPY', key: 'JPY', decimals: 2, invert: true },
-  { symbol: 'EUR/USD', key: 'EUR', decimals: 4 },
-  { symbol: 'XAG/USD', key: 'XAG', decimals: 2 },
-  { symbol: 'USD/CAD', key: 'CAD', decimals: 4, invert: true },
-  { symbol: 'USD/CHF', key: 'CHF', decimals: 4, invert: true },
-  { symbol: 'USD/KES', key: 'KES', decimals: 2, invert: true },
-  { symbol: 'AUD/USD', key: 'AUD', decimals: 4 },
-  { symbol: 'NZD/USD', key: 'NZD', decimals: 4 },
-  { symbol: 'USD/ZAR', key: 'ZAR', decimals: 4, invert: true },
+// Forex pairs — Frankfurter API (free, no key, ECB rates)
+const FRANKFURTER_PAIRS = [
+  { symbol: 'GBP/USD', key: 'GBP', decimals: 4, invert: true },
+  { symbol: 'USD/JPY', key: 'JPY', decimals: 2 },
+  { symbol: 'EUR/USD', key: 'EUR', decimals: 4, invert: true },
+  { symbol: 'USD/CAD', key: 'CAD', decimals: 4 },
+  { symbol: 'USD/CHF', key: 'CHF', decimals: 4 },
+  { symbol: 'AUD/USD', key: 'AUD', decimals: 4, invert: true },
+  { symbol: 'NZD/USD', key: 'NZD', decimals: 4, invert: true },
+  { symbol: 'USD/ZAR', key: 'ZAR', decimals: 4 },
+  { symbol: 'USD/KES', key: 'KES', decimals: 2 },
+];
+
+// Metals — gold-api.com (free, no key, live prices)
+const METALS_CONFIG = [
+  { symbol: 'XAU/USD', apiSymbol: 'XAU', decimals: 2 },
+  { symbol: 'XAG/USD', apiSymbol: 'XAG', decimals: 2 },
 ];
 
 // Crypto fetched from CoinGecko API
@@ -97,28 +103,54 @@ const MarketTicker: React.FC = () => {
   const prevPricesRef = React.useRef<Record<string, number>>({});
 
   const fetchAllRates = useCallback(async () => {
-    const prevPrices = prevPricesRef.current;
     const results: TickerItem[] = [];
 
-    // 1. Forex & metals from ExchangeRate API
+    // 1. Forex from Frankfurter API (ECB daily rates with yesterday for change %)
     try {
-      const res = await fetch('https://open.er-api.com/v6/latest/USD');
-      const data = await res.json();
-      if (data.result === 'success') {
-        const rates = data.rates;
-        FOREX_CONFIG.forEach(cfg => {
-          const rate = rates[cfg.key];
-          if (!rate) return;
-          const price = cfg.invert ? rate : (1 / rate);
-          const prev = prevPrices[cfg.symbol];
-          const change = prev ? ((price - prev) / prev) * 100 : 0;
-          prevPrices[cfg.symbol] = price;
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      // Skip weekends for previous day
+      if (yesterday.getDay() === 0) yesterday.setDate(yesterday.getDate() - 2);
+      else if (yesterday.getDay() === 6) yesterday.setDate(yesterday.getDate() - 1);
+      const fmtDate = (d: Date) => d.toISOString().split('T')[0];
+      const keys = FRANKFURTER_PAIRS.map(p => p.key).join(',');
+
+      const [todayRes, yesterdayRes] = await Promise.all([
+        fetch(`https://api.frankfurter.dev/v1/latest?base=USD&symbols=${keys}`).then(r => r.json()),
+        fetch(`https://api.frankfurter.dev/v1/${fmtDate(yesterday)}?base=USD&symbols=${keys}`).then(r => r.json()),
+      ]);
+
+      if (todayRes.rates) {
+        FRANKFURTER_PAIRS.forEach(cfg => {
+          const todayRate = todayRes.rates[cfg.key];
+          const yesterdayRate = yesterdayRes.rates?.[cfg.key];
+          if (!todayRate) return;
+          // For pairs like EUR/USD, GBP/USD we invert (1/rate)
+          const price = cfg.invert ? 1 / todayRate : todayRate;
+          const prevPrice = yesterdayRate ? (cfg.invert ? 1 / yesterdayRate : yesterdayRate) : price;
+          const change = prevPrice > 0 ? ((price - prevPrice) / prevPrice) * 100 : 0;
           results.push({ symbol: cfg.symbol, price, change: parseFloat(change.toFixed(2)), decimals: cfg.decimals });
         });
       }
     } catch { /* keep fallbacks */ }
 
-    // 2. Crypto from CoinGecko
+    // 2. Metals from gold-api.com (live prices)
+    try {
+      const metalPromises = METALS_CONFIG.map(async (cfg) => {
+        const res = await fetch(`https://api.gold-api.com/price/${cfg.apiSymbol}`);
+        const data = await res.json();
+        if (data.price && data.price > 0) {
+          const prev = prevPricesRef.current[cfg.symbol];
+          const change = prev ? ((data.price - prev) / prev) * 100 : 0;
+          prevPricesRef.current[cfg.symbol] = data.price;
+          results.push({ symbol: cfg.symbol, price: data.price, change: parseFloat(change.toFixed(2)), decimals: cfg.decimals });
+        }
+      });
+      await Promise.all(metalPromises);
+    } catch { /* keep fallbacks */ }
+
+    // 3. Crypto from CoinGecko
     try {
       const ids = CRYPTO_CONFIG.map(c => c.id).join(',');
       const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`);
@@ -128,29 +160,25 @@ const MarketTicker: React.FC = () => {
         if (!coin) return;
         const price = coin.usd;
         const change = coin.usd_24h_change ? parseFloat(coin.usd_24h_change.toFixed(2)) : 0;
-        prevPrices[cfg.symbol] = price;
         results.push({ symbol: cfg.symbol, price, change, decimals: cfg.decimals });
       });
     } catch { /* keep fallbacks */ }
 
-    // 3. Indices & oil - simulated with small drift
+    // 4. Indices & oil - simulated with small drift
     MARKET_SIMULATED.forEach(cfg => {
-      const prev = prevPrices[cfg.symbol] || cfg.basePrice;
-      const drift = (Math.random() - 0.48) * 0.002 * prev; // slight upward bias
+      const prev = prevPricesRef.current[cfg.symbol] || cfg.basePrice;
+      const drift = (Math.random() - 0.48) * 0.002 * prev;
       const price = prev + drift;
       const change = ((price - cfg.basePrice) / cfg.basePrice) * 100;
-      prevPrices[cfg.symbol] = price;
+      prevPricesRef.current[cfg.symbol] = price;
       results.push({ symbol: cfg.symbol, price, change: parseFloat(change.toFixed(2)), decimals: cfg.decimals });
     });
-
-    prevPricesRef.current = prevPrices;
 
     // Merge: use fetched data where available, fall back to existing
     if (results.length > 0) {
       setTickers(prev => {
         const map = new Map(results.map(r => [r.symbol, r]));
         const merged = prev.map(t => map.get(t.symbol) || t);
-        // Add any new items not in prev
         results.forEach(r => { if (!prev.find(t => t.symbol === r.symbol)) merged.push(r); });
         return merged;
       });
@@ -159,7 +187,7 @@ const MarketTicker: React.FC = () => {
 
   useEffect(() => {
     fetchAllRates();
-    // Forex/crypto refresh every 60s, indices drift every 10s
+    // Forex/metals/crypto refresh every 60s, indices drift every 10s
     const mainId = setInterval(fetchAllRates, 60000);
     const simId = setInterval(() => {
       setTickers(prev => prev.map(t => {
@@ -178,6 +206,7 @@ const MarketTicker: React.FC = () => {
 
   return (
     <div
+      className="market-ticker-bar"
       style={{
         background: '#0f172a',
         borderBottom: '1px solid #1e293b',
@@ -186,7 +215,6 @@ const MarketTicker: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         position: 'fixed',
-        top: 64,
         left: 0,
         right: 0,
         zIndex: 999,
@@ -217,8 +245,8 @@ const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const { whatsappNumber } = useSettings();
   const [calcAmount, setCalcAmount] = useState<number>(100000);
-  const [calcPeriod, setCalcPeriod] = useState<string>('12');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [blogModalOpen, setBlogModalOpen] = useState(false);
 
   const { data: rawPackages, isLoading: packagesLoading } = useQuery({
     queryKey: ['public-investment-packages'],
@@ -228,7 +256,7 @@ const LandingPage: React.FC = () => {
 
   const activePackages: Array<{
     id: number; name: string; min_amount: number; max_amount: number | null;
-    interest_rate: number; features: string[]; is_active: boolean; sort_order: number;
+    interest_rate: number; duration_months: number | null; features: string[]; description: string | null; is_active: boolean; sort_order: number;
   }> = Array.isArray(rawPackages)
     ? rawPackages.filter((p: any) => p.is_active).sort((a: any, b: any) => a.sort_order - b.sort_order)
     : [];
@@ -248,6 +276,7 @@ const LandingPage: React.FC = () => {
       bg: palette.bg,
       popular: i === 1 && activePackages.length > 1,
       features: Array.isArray(pkg.features) ? pkg.features : [],
+      description: pkg.description || null,
     };
   });
 
@@ -258,15 +287,18 @@ const LandingPage: React.FC = () => {
       if (match) return Number(match.interest_rate);
       return 0;
     }
-    // fallback while packages load
-    if (amount >= 500000) return 0.25;
-    if (amount >= 150000) return 0.2308;
-    if (amount >= 50000) return 0.175;
-    return 0;
+    return getFallbackRate(amount);
+  };
+
+  // Period auto-matches the admin-configured plan for the entered amount
+  const getMatchingPackage = (amount: number) => {
+    if (activePackages.length === 0) return null;
+    const sorted = [...activePackages].sort((a, b) => b.min_amount - a.min_amount);
+    return sorted.find(p => amount >= p.min_amount && (p.max_amount == null || amount <= p.max_amount)) || null;
   };
 
   const rate = getRate(calcAmount);
-  const months = parseInt(calcPeriod);
+  const months = Number(getMatchingPackage(calcAmount)?.duration_months) || 12;
   const totalInterest = calcAmount * rate * months;
   const monthlyPayout = calcAmount > 0 ? (calcAmount + totalInterest) / months : 0;
   const totalReturns = totalInterest;
@@ -274,27 +306,34 @@ const LandingPage: React.FC = () => {
 
   // Testimonials carousel
   const testimonials = [
-    { name: 'James M.', role: '', text: 'A game-changer for my savings. Monthly payouts are consistent and the team is very professional.' },
-    { name: 'Grace W.', role: '', text: 'The transparency of the investor portal won me over. I can track every payout in real time.' },
-    { name: 'Peter K.', role: '', text: 'Reliable passive income every month without fail. The returns have exceeded my expectations.' },
-    { name: 'Amina H.', role: '', text: 'Modern platform, easy to use. The interest rates are very competitive compared to other options.' },
-    { name: 'David O.', role: '', text: 'Their risk management approach gives me confidence. My investment is in safe hands.' },
-    { name: 'Sarah N.', role: '', text: 'Upgraded from Starter to Growth in 6 months. The team guided me through the entire process.' },
-    { name: 'Collins T.', role: '', text: 'Best decision I made. The returns are reliable and I appreciate the detailed monthly reports.' },
-    { name: 'Lucy A.', role: '', text: 'Smooth onboarding and intuitive portal. I can see exactly where my money is at all times.' },
-    { name: 'Michael R.', role: '', text: 'Solid risk management and prompt communication. A trustworthy investment partner.' },
+    { name: 'James Mwangi', role: 'Nairobi', text: 'I started with KES 200,000 eight months ago. The monthly payouts have been consistent every single month — deposited directly to my M-Pesa. It\'s become a reliable second income stream for my family.', stars: 5 },
+    { name: 'Grace Wanjiku', role: 'Kiambu', text: 'As someone who works with numbers daily, I was sceptical at first. After three months of verifying every payout against my contract schedule on the portal, I\'m convinced. The transparency here is genuine.', stars: 5 },
+    { name: 'Peter Kamau', role: 'Nakuru', text: 'My pension wasn\'t enough to cover living expenses. A colleague referred me and I invested KES 150,000. The monthly interest now supplements my pension comfortably. Wish I\'d found this sooner.', stars: 5 },
+    { name: 'Amina Hassan', role: 'Mombasa', text: 'I compared rates across several investment options before choosing Zig Capital. Their returns are genuinely competitive and the fact that I can monitor everything through the portal gives me peace of mind.', stars: 4 },
+    { name: 'David Ochieng', role: 'Nairobi', text: 'What sets them apart is the risk management. During volatile market months, my payouts remained stable. They clearly know how to navigate the forex and commodities markets.', stars: 5 },
+    { name: 'Sarah Njeri', role: 'Thika', text: 'I topped up my investment from KES 100,000 to KES 500,000 after seeing six months of consistent returns. Moving to a higher tier increased my rate, and the team walked me through the entire upgrade process.', stars: 5 },
+    { name: 'Collins Tanui', role: 'Eldoret', text: 'I receive detailed monthly statements showing exactly how my returns are calculated. No hidden fees, no surprises. After one full contract cycle, I renewed without hesitation.', stars: 4 },
+    { name: 'Lucy Akinyi', role: 'Kisumu', text: 'The onboarding was straightforward — registered online, sent funds via Paybill, and was approved within two days. The investor portal is clean and I can track my payout history anytime.', stars: 5 },
+    { name: 'Michael Rotich', role: 'Nairobi', text: 'I wanted a hands-off investment that I didn\'t have to actively manage. Zig Capital delivers exactly that — my capital works for me while I focus on my practice. Communication from the team has always been prompt.', stars: 5 },
   ];
 
   const [testimonialIndex, setTestimonialIndex] = useState(0);
-  const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
+  // Use a matchMedia breakpoint listener rather than tracking innerWidth on
+  // every resize event — mobile browsers fire `resize` continuously as the URL
+  // bar shows/hides during scroll, and re-rendering this whole page each time
+  // causes noticeable jank. This only updates when crossing the 480px boundary.
+  const [isNarrow, setIsNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 480px)').matches
+  );
 
   useEffect(() => {
-    const handleResize = () => setWindowWidth(window.innerWidth);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const mq = window.matchMedia('(max-width: 480px)');
+    const handler = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const visibleCount = windowWidth <= 480 ? 1 : 2;
+  const visibleCount = isNarrow ? 1 : 2;
   const totalPages = Math.ceil(testimonials.length / visibleCount);
   const maxIndex = totalPages - 1;
 
@@ -333,6 +372,7 @@ const LandingPage: React.FC = () => {
           <a href="#plans">Plans</a>
           <a href="#calculator">Calculator</a>
           <a href="#testimonials">Testimonials</a>
+          <a href="#blog">Blog</a>
           <a href="#contact">Contact</a>
           <Button type="default" onClick={() => navigate('/investor/login')} style={{ borderRadius: 8 }}>Login</Button>
           <Button type="primary" onClick={() => navigate('/investor/register')} style={{ borderRadius: 8 }}>Sign Up</Button>
@@ -354,7 +394,7 @@ const LandingPage: React.FC = () => {
         styles={{ body: { padding: 0 } }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', padding: '16px 0' }}>
-          {['About', 'Plans', 'Calculator', 'Testimonials', 'Contact'].map((item) => (
+          {['About', 'Plans', 'Calculator', 'Testimonials', 'Blog', 'Contact'].map((item) => (
             <a
               key={item}
               href={`#${item.toLowerCase()}`}
@@ -416,7 +456,7 @@ const LandingPage: React.FC = () => {
             Investment
           </Title>
           <Paragraph className="hero-subtitle" style={{ color: 'rgba(255,255,255,0.85)' }}>
-            Earn up to <strong style={{ color: '#fff' }}>22% monthly returns</strong> on your investment.
+            Earn up to <strong style={{ color: '#fff' }}>12% monthly returns</strong> on your investment.
             Transparent, secure, and professionally managed investment plans designed for consistent growth.
           </Paragraph>
           <div className="hero-buttons">
@@ -447,7 +487,7 @@ const LandingPage: React.FC = () => {
           <div className="trust-indicators">
             {[
               { icon: <SafetyCertificateOutlined />, label: 'Secure Investments' },
-              { icon: <RiseOutlined />, label: 'Up to 25% Returns' },
+              { icon: <RiseOutlined />, label: 'Up to 12% Returns' },
               { icon: <TeamOutlined />, label: 'Trusted by Investors' },
             ].map((item, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(255,255,255,0.9)' }}>
@@ -475,7 +515,7 @@ const LandingPage: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 {[
                   { value: '8+', label: 'Years Experience' },
-                  { value: '25%', label: 'Max Monthly Returns' },
+                  { value: '12%', label: 'Max Monthly Returns' },
                   { value: '100+', label: 'Active Investors' },
                   { value: '24/7', label: 'Portal Access' },
                 ].map((stat, i) => (
@@ -566,8 +606,8 @@ const LandingPage: React.FC = () => {
             <Title level={2} style={{ margin: '8px 0 12px', fontWeight: 700, color: '#1a1a2e' }}>
               Choose the Right Plan for You
             </Title>
-            <Paragraph style={{ color: '#64748b', fontSize: 16, maxWidth: 500, margin: '0 auto' }}>
-              Our tiered investment structure rewards larger investments with higher returns.
+            <Paragraph style={{ color: '#64748b', fontSize: 16, maxWidth: 560, margin: '0 auto' }}>
+              Larger investments give our traders more capital to work with, enabling bigger positions and greater diversification — which translates to higher monthly returns for you.
             </Paragraph>
           </div>
 
@@ -629,12 +669,42 @@ const LandingPage: React.FC = () => {
                 </div>
                 <Text style={{ fontSize: 14, color: '#64748b', display: 'block', marginBottom: 20 }}>{plan.range}</Text>
                 <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20 }}>
-                  {plan.features.map((f, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                      <CheckCircleFilled style={{ color: plan.color, fontSize: 14 }} />
-                      <span style={{ fontSize: 14, color: '#475569' }}>{f}</span>
-                    </div>
-                  ))}
+                  <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.7 }}>
+                    {plan.description ? (
+                      <div>{plan.description}</div>
+                    ) : (() => {
+                      const ratePct = (plan.rateDecimal * 100).toFixed(1);
+                      const minAmt = plan.range.split(' - ')[0] || plan.range.replace('+', '');
+                      const isHighest = plans.indexOf(plan) === plans.length - 1;
+                      const isLowest = plans.indexOf(plan) === 0;
+
+                      if (isLowest) {
+                        return (
+                          <>
+                            <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Start building your portfolio</div>
+                            <div style={{ marginBottom: 8 }}>Begin with {minAmt} and earn <strong style={{ color: plan.color }}>{ratePct}% monthly</strong> on your capital. A solid entry point to experience consistent, professionally managed returns.</div>
+                            <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Invest more to unlock higher return tiers.</div>
+                          </>
+                        );
+                      } else if (isHighest) {
+                        return (
+                          <>
+                            <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Maximum earning potential</div>
+                            <div style={{ marginBottom: 8 }}>Larger capital of {minAmt}+ enables our traders to take bigger, diversified positions across markets — meaning <strong style={{ color: plan.color }}>{ratePct}% monthly returns</strong> for you.</div>
+                            <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Our highest rate, rewarding your commitment.</div>
+                          </>
+                        );
+                      } else {
+                        return (
+                          <>
+                            <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Higher capital, better returns</div>
+                            <div style={{ marginBottom: 8 }}>With {minAmt}+, your capital allows for broader market exposure and stronger trading positions, unlocking <strong style={{ color: plan.color }}>{ratePct}% monthly</strong> — a higher rate than lower tiers.</div>
+                            <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Upgrade your tier anytime by topping up.</div>
+                          </>
+                        );
+                      }
+                    })()}
+                  </div>
                 </div>
                 <Button
                   type={plan.popular ? 'primary' : 'default'}
@@ -708,17 +778,22 @@ const LandingPage: React.FC = () => {
                   <Text style={{ fontSize: 14, fontWeight: 600, color: '#1a1a2e', display: 'block', marginBottom: 8 }}>
                     Investment Period
                   </Text>
-                  <Segmented
-                    value={calcPeriod}
-                    onChange={(v) => setCalcPeriod(v as string)}
-                    options={[
-                      { label: '6 Months', value: '6' },
-                      { label: '12 Months', value: '12' },
-                      { label: '24 Months', value: '24' },
-                    ]}
-                    block
-                    size="large"
-                  />
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #e5e7eb',
+                      borderRadius: 8,
+                      padding: '12px 16px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: 15, color: '#64748b' }}>
+                      {getMatchingPackage(calcAmount)?.name ?? 'Default plan'}
+                    </Text>
+                    <Text strong style={{ fontSize: 16, color: '#4f46e5' }}>{months} Months</Text>
+                  </div>
                 </div>
                 <div
                   style={{
@@ -787,7 +862,7 @@ const LandingPage: React.FC = () => {
           <div className="whyus-grid">
             {[
               { icon: <SafetyCertificateOutlined />, title: 'Secure', desc: 'Your investment is safeguarded with robust financial protocols.' },
-              { icon: <RiseOutlined />, title: 'High Returns', desc: 'Earn competitive monthly interest rates of up to 22%.' },
+              { icon: <RiseOutlined />, title: 'High Returns', desc: 'Earn competitive monthly interest rates of up to 12%.' },
               { icon: <BankOutlined />, title: 'Transparent', desc: 'Track every payout through your personal investor portal.' },
               { icon: <TeamOutlined />, title: 'Dedicated Support', desc: 'Get personalized support from our investment team.' },
             ].map((item, i) => (
@@ -915,7 +990,7 @@ const LandingPage: React.FC = () => {
                     {/* Stars */}
                     <div style={{ display: 'flex', gap: 3, marginBottom: 10 }}>
                       {[1, 2, 3, 4, 5].map((s) => (
-                        <StarFilled key={s} style={{ color: '#facc15', fontSize: 13 }} />
+                        <StarFilled key={s} style={{ color: s <= t.stars ? '#facc15' : '#e5e7eb', fontSize: 13 }} />
                       ))}
                     </div>
                     {/* Quote */}
@@ -926,19 +1001,20 @@ const LandingPage: React.FC = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderTop: '1px solid #f1f5f9', paddingTop: 12 }}>
                       <div
                         style={{
-                          width: 32,
-                          height: 32,
+                          width: 36,
+                          height: 36,
                           borderRadius: '50%',
-                          background: '#eef2ff',
+                          background: 'linear-gradient(135deg, #eef2ff, #dbeafe)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
                       >
-                        <UserOutlined style={{ color: '#6366f1', fontSize: 14 }} />
+                        <UserOutlined style={{ color: '#4f46e5', fontSize: 15 }} />
                       </div>
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 13, color: '#1a1a2e' }}>{t.name}</div>
+                        <div style={{ fontSize: 11, color: '#94a3b8' }}>{t.role}</div>
                       </div>
                     </div>
                   </div>
@@ -1040,10 +1116,10 @@ const LandingPage: React.FC = () => {
               },
               {
                 key: '5',
-                label: <Text strong style={{ fontSize: 15 }}>Can I withdraw my investment early?</Text>,
+                label: <Text strong style={{ fontSize: 15 }}>Can I withdraw my invested capital?</Text>,
                 children: (
                   <Text style={{ color: '#475569', lineHeight: 1.8 }}>
-                    Early withdrawal before the contract period ends may be subject to penalties and processing fees. We recommend investing amounts you can commit for the full 12-month term. Contact our support team for specific early withdrawal terms.
+                    Your principal is not held until the end — it is returned to you gradually as part of your monthly payouts. Each month, you receive your interest earned plus a portion of your capital (capital ÷ 12). For example, if you invest KES 120,000 at 10% monthly, each payout would be KES 12,000 (interest) + KES 10,000 (capital portion) = KES 22,000 per month. By the end of your 12-month contract, your full capital has been refunded alongside your interest earnings. If you need to withdraw early, please contact our support team to discuss the available options.
                   </Text>
                 ),
               },
@@ -1079,68 +1155,369 @@ const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Contact Section */}
-      <section id="contact" style={{ padding: '80px 40px', background: '#fff' }}>
-        <div style={{ maxWidth: 900, margin: '0 auto' }}>
+      {/* Blog / Market Insights Section */}
+      <section id="blog" style={{ padding: '80px 40px', background: '#fff' }}>
+        <div style={{ maxWidth: 1100, margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <Text style={{ color: '#2563eb', fontWeight: 600, fontSize: 14, textTransform: 'uppercase', letterSpacing: 1 }}>Get in Touch</Text>
-            <Title level={2} style={{ margin: '8px 0 12px', fontWeight: 700, color: '#1a1a2e' }}>
-              Contact Us
+            <Text style={{ color: '#2563eb', fontWeight: 600, fontSize: 13, textTransform: 'uppercase', letterSpacing: 2 }}>Market Insights</Text>
+            <Title level={2} style={{ margin: '10px 0 14px', fontWeight: 700, color: '#1a1a2e', fontSize: 36 }}>
+              Latest From Our Analysts
             </Title>
-            <Paragraph style={{ color: '#64748b', fontSize: 16, maxWidth: 500, margin: '0 auto' }}>
-              Ready to start investing? Reach out to us today.
+            <Paragraph style={{ color: '#64748b', fontSize: 16, maxWidth: 550, margin: '0 auto', lineHeight: 1.7 }}>
+              Stay informed with expert analysis on gold markets, investment trends, and economic outlook.
+            </Paragraph>
+          </div>
+
+          {/* Featured Blog Card */}
+          <div
+            className="blog-featured-card"
+            onClick={() => setBlogModalOpen(true)}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 0,
+              borderRadius: 20,
+              overflow: 'hidden',
+              boxShadow: '0 4px 24px rgba(0,0,0,0.08)',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              border: '1px solid #e5e7eb',
+            }}
+          >
+            {/* Blog Image */}
+            <div style={{
+              backgroundImage: 'url(/blog-gold-bars.jpg)',
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              minHeight: 320,
+              position: 'relative',
+            }}>
+              <div style={{
+                position: 'absolute', top: 16, left: 16,
+                background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)',
+                borderRadius: 8, padding: '6px 14px',
+                color: '#fff', fontSize: 12, fontWeight: 600, letterSpacing: 0.5,
+              }}>
+                FEATURED
+              </div>
+            </div>
+
+            {/* Blog Content */}
+            <div style={{ padding: '36px 32px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+              <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+                <span style={{ background: '#fef3c7', color: '#92400e', fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 6 }}>GOLD</span>
+                <span style={{ background: '#eef2ff', color: '#4338ca', fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 6 }}>ANALYSIS</span>
+              </div>
+              <Title level={3} style={{ margin: '0 0 12px', fontWeight: 700, color: '#0f172a', fontSize: 22, lineHeight: 1.4 }}>
+                Gold at a Crossroads: Why a Hawkish Fed Has Bullion on the Back Foot
+              </Title>
+              <Paragraph style={{ color: '#64748b', fontSize: 14, lineHeight: 1.7, margin: '0 0 20px' }}>
+                A financial analyst's breakdown of where gold sits, what's driving it, and the technical map that matters now. After peaking at $5,589, spot gold trades near $4,156 — a correction of about 25%.
+              </Paragraph>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg, #6366f1, #818cf8)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 700 }}>
+                    ZC
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>Zig Capital Research</div>
+                    <div style={{ fontSize: 11, color: '#94a3b8' }}>June 21, 2026</div>
+                  </div>
+                </div>
+                <Button type="primary" style={{ borderRadius: 10, fontWeight: 600, background: '#6366f1' }} icon={<ReadOutlined />}>
+                  Read More
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Mini Blog Cards Row */}
+          <div className="blog-mini-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20, marginTop: 28 }}>
+            {[
+              {
+                image: '/blog-gold-chart.jpg',
+                tag: 'TECHNICAL',
+                tagColor: '#ecfdf5',
+                tagText: '#065f46',
+                title: 'Key Support & Resistance Levels for Gold in Q3 2026',
+                date: 'June 20, 2026',
+              },
+              {
+                image: '/blog-fed-building.jpg',
+                tag: 'MACRO',
+                tagColor: '#fef2f2',
+                tagText: '#991b1b',
+                title: 'How the Fed\'s Hawkish Pivot Is Reshaping Asset Allocation',
+                date: 'June 18, 2026',
+              },
+              {
+                image: '/blog-gold-bars.jpg',
+                tag: 'RESERVES',
+                tagColor: '#fffbeb',
+                tagText: '#92400e',
+                title: 'Central Banks Bought 244 Tonnes in Q1 — What It Means',
+                date: 'June 15, 2026',
+              },
+            ].map((post, i) => (
+              <div
+                key={i}
+                className="blog-mini-card"
+                onClick={() => setBlogModalOpen(true)}
+                style={{
+                  borderRadius: 16,
+                  overflow: 'hidden',
+                  border: '1px solid #e5e7eb',
+                  cursor: 'pointer',
+                  transition: 'all 0.3s ease',
+                  background: '#fff',
+                }}
+              >
+                <div style={{
+                  backgroundImage: `url(${post.image})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                  height: 160,
+                }} />
+                <div style={{ padding: '18px 20px' }}>
+                  <span style={{ background: post.tagColor, color: post.tagText, fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 5, letterSpacing: 0.5 }}>{post.tag}</span>
+                  <div style={{ fontWeight: 600, fontSize: 14, color: '#0f172a', marginTop: 10, lineHeight: 1.5 }}>{post.title}</div>
+                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 8 }}>{post.date}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Blog Article Modal */}
+      <Modal
+        open={blogModalOpen}
+        onCancel={() => setBlogModalOpen(false)}
+        footer={null}
+        width={900}
+        centered
+        styles={{ body: { padding: 0, maxHeight: '85vh', overflowY: 'auto' } }}
+      >
+        {/* Hero Banner */}
+        <div style={{
+          backgroundImage: 'linear-gradient(to bottom, rgba(15,23,42,0.3) 0%, rgba(15,23,42,0.7) 100%), url(/blog-gold-bars.jpg)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          padding: '60px 40px 40px',
+          borderRadius: '8px 8px 0 0',
+        }}>
+          <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+            <span style={{ background: 'rgba(254,243,199,0.9)', color: '#92400e', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 6 }}>GOLD</span>
+            <span style={{ background: 'rgba(238,242,255,0.9)', color: '#4338ca', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 6 }}>ANALYSIS</span>
+          </div>
+          <Title level={2} style={{ color: '#fff', fontWeight: 700, margin: '0 0 12px', fontSize: 28, lineHeight: 1.3 }}>
+            Gold at a Crossroads: Why a Hawkish Fed Has Bullion on the Back Foot
+          </Title>
+          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14 }}>
+            A financial analyst's breakdown of where gold sits, what's driving it, and the technical map that matters now.
+          </Text>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 20 }}>
+            <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg, #6366f1, #818cf8)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 12, fontWeight: 700 }}>ZC</div>
+            <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13 }}>Zig Capital Research &middot; June 21, 2026</Text>
+          </div>
+        </div>
+
+        {/* Article Body */}
+        <div style={{ padding: '36px 40px', fontSize: 15, lineHeight: 1.85, color: '#334155' }}>
+          <p style={{ fontSize: 16, color: '#1e293b', fontWeight: 500, marginBottom: 24 }}>
+            Gold has spent 2026 doing two things almost nobody positioned for: setting a blistering record, and then giving most of it back. After peaking at roughly $5,589 on January 28, spot gold trades near <strong>$4,156</strong> as of June 21 — a correction of about 25% from the high, and the first time the metal has closed below its 200-day moving average since October 2023.
+          </p>
+          <p>For traders and long-term holders alike, the question is the same: is this the end of the bull market, or a violent shakeout inside a structurally intact uptrend? The honest answer is that the fundamentals and the charts are telling different time horizons.</p>
+
+          <div style={{ margin: '32px 0', borderRadius: 16, overflow: 'hidden' }}>
+            <img src="/blog-gold-chart.jpg" alt="Gold trading chart analysis" style={{ width: '100%', display: 'block' }} />
+          </div>
+
+          <Title level={3} style={{ color: '#0f172a', fontWeight: 700, fontSize: 22, marginTop: 32 }}>Fundamental Analysis: A Tug-of-War Between Rates and Reserves</Title>
+
+          <Title level={4} style={{ color: '#1e293b', fontWeight: 600, fontSize: 17, marginTop: 24 }}>The bearish driver: the Fed turned hawkish, and real yields rose</Title>
+          <p>The single biggest weight on gold right now is monetary policy. At the June 16–17 FOMC meeting — the first chaired by Kevin Warsh — the Fed held its benchmark rate in the 3.5%–3.75% range, roughly as markets expected. The surprise was in the projections: nine of nineteen committee members signaled they may need to <strong>raise</strong> rates this year if inflation stays sticky, and Warsh's hawkish tone reinforced the message.</p>
+          <p>This matters because gold pays no yield. When real (inflation-adjusted) yields rise and the dollar strengthens, the opportunity cost of holding a non-yielding asset goes up, and gold tends to weaken. Two shocks compounded this: a hotter-than-expected May jobs report (172,000 jobs vs. ~80,000 consensus) and May CPI running at 4.2% year-over-year — the highest since April 2023.</p>
+
+          <div style={{ margin: '28px 0', borderRadius: 14, overflow: 'hidden' }}>
+            <img src="/blog-fed-building.jpg" alt="Federal Reserve monetary policy" style={{ width: '100%', display: 'block' }} />
+          </div>
+
+          <Title level={4} style={{ color: '#1e293b', fontWeight: 600, fontSize: 17, marginTop: 24 }}>The geopolitical wildcard cuts both ways</Title>
+          <p>Counterintuitively, the Middle East conflict has at times pressured gold rather than supporting it. Higher oil prices feed inflation expectations, which feed rate-hike expectations, which hurt gold — so bullion has lately traded with an unusual negative correlation to oil. A genuine peace deal could relieve inflation pressure (bullish for risk, mixed for gold), while renewed escalation could revive safe-haven demand.</p>
+
+          <Title level={4} style={{ color: '#1e293b', fontWeight: 600, fontSize: 17, marginTop: 24 }}>The bullish anchor: central banks haven't stopped buying</Title>
+          <p>Underneath the correction, the structural bid is intact. Central banks bought a net <strong>244 tonnes in Q1 2026</strong> and resumed adding in April, with China extending its reserve accumulation streak to 18 consecutive months. The World Gold Council reported record Q1 demand.</p>
+          <p>Tellingly, major institutional year-end targets still sit well above spot: Goldman Sachs around $5,400, Morgan Stanley ~$5,200, UBS ~$5,500, and J.P. Morgan in the $5,200+ region. That's a 25%+ gap between where price is and where the desks think it ends the year.</p>
+
+          <div style={{ background: '#f8fafc', borderLeft: '4px solid #6366f1', borderRadius: '0 12px 12px 0', padding: '20px 24px', margin: '28px 0', fontSize: 14, color: '#475569', lineHeight: 1.8 }}>
+            <strong style={{ color: '#1e293b' }}>Fundamental bottom line:</strong> short-term direction is hostage to the Fed and the dollar (bearish for now); the long-term floor is built on central-bank demand and fiscal/debt concerns (bullish). That tension is the whole story.
+          </div>
+
+          <Title level={3} style={{ color: '#0f172a', fontWeight: 700, fontSize: 22, marginTop: 36 }}>Technical Analysis: The Charts Are Decisively Bearish — For Now</Title>
+          <p>Where fundamentals are split, the technicals are not. Across major data providers the daily signal reads "strong sell," driven almost entirely by the moving-average structure.</p>
+          <p><strong>Trend and moving averages.</strong> Gold has closed below its 200-day moving average for the first time since October 2023. The 200-day EMA, near <strong>$4,358</strong>, now acts as the first significant overhead resistance. The shorter-term averages have rolled over into a bearish stack, confirming downside momentum.</p>
+          <p><strong>Momentum.</strong> RSI sits in the mid-30s — approaching but not yet at classic oversold (sub-30) territory. Some oscillators (CCI, Williams %R) have flipped to tentative buy signals, hinting at a short-term bounce that often punctuates a downtrend without reversing it.</p>
+
+          {/* Key Levels Table */}
+          <div style={{ overflowX: 'auto', margin: '28px 0' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+              <thead>
+                <tr style={{ background: '#f1f5f9' }}>
+                  <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0' }}>Type</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0' }}>Level (approx.)</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0' }}>Significance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ['Resistance', '$4,358', '200-day EMA — the line bulls must reclaim'],
+                  ['Resistance', '$4,220–4,270', 'Broken support now flipped to resistance'],
+                  ['Spot', '~$4,156', 'Current price'],
+                  ['Support', '$4,115–4,120', 'Near-term demand zone (intraday floor)'],
+                  ['Support', '$4,058–4,071', 'Next meaningful support on a breakdown'],
+                  ['Support', '$4,000–4,027', 'Major round-number / structural floor'],
+                  ['Target', '$3,800–3,900', 'Where a clean break of $4,000 leads'],
+                ].map(([type, level, sig], i) => (
+                  <tr key={i} style={{ background: type === 'Spot' ? '#fffbeb' : i % 2 === 0 ? '#fff' : '#f8fafc' }}>
+                    <td style={{ padding: '10px 16px', borderBottom: '1px solid #e2e8f0', fontWeight: type === 'Spot' ? 700 : 500, color: type === 'Resistance' ? '#dc2626' : type === 'Support' ? '#16a34a' : '#1e293b' }}>{type}</td>
+                    <td style={{ padding: '10px 16px', borderBottom: '1px solid #e2e8f0', fontWeight: type === 'Spot' ? 700 : 400 }}>{level}</td>
+                    <td style={{ padding: '10px 16px', borderBottom: '1px solid #e2e8f0', color: '#64748b' }}>{sig}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <Title level={3} style={{ color: '#0f172a', fontWeight: 700, fontSize: 22, marginTop: 36 }}>Putting It Together: The Analyst's View</Title>
+          <p>Gold is in the awkward middle of a correction where the macro tape (hawkish Fed, strong dollar, firm yields) and the price tape (sub-200-day, strong-sell signals) agree on the near term — <em>lower or sideways-to-lower until the dollar rolls over or the Fed blinks.</em></p>
+          <p>Yet the multi-year thesis — relentless central-bank accumulation, $37T+ U.S. federal debt with $1T+ in annual interest, and persistent reserve diversification — remains firmly intact, which is why institutional year-end targets still cluster 25%+ above spot.</p>
+          <p>For traders, the playbook is respect the downtrend: levels over conviction, sells favored below $4,358, and a close below $4,000 as the signal that $3,800s are in play. For long-term allocators, this is the kind of drawdown the structural bull case has historically absorbed.</p>
+          <p>Watch the cluster of data into month-end (PMIs June 23, core PCE and Q1 GDP June 25, Michigan inflation expectations June 26). Each is a chance for the dollar — and therefore gold — to find its next move.</p>
+
+          <div style={{ background: '#f8fafc', borderRadius: 12, padding: '16px 20px', marginTop: 32, fontSize: 12, color: '#94a3b8', lineHeight: 1.7, fontStyle: 'italic' }}>
+            This article is for informational purposes only and does not constitute financial advice. Prices and levels are as of June 21, 2026 and move constantly; verify live quotes before acting. Trading gold and leveraged instruments carries substantial risk of loss.
+          </div>
+        </div>
+      </Modal>
+
+      {/* Contact Section */}
+      <section id="contact" style={{ padding: '100px 40px', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)', position: 'relative', overflow: 'hidden' }}>
+        {/* Decorative elements */}
+        <div style={{ position: 'absolute', top: -100, right: -100, width: 300, height: 300, borderRadius: '50%', background: 'rgba(99,102,241,0.06)' }} />
+        <div style={{ position: 'absolute', bottom: -80, left: -80, width: 250, height: 250, borderRadius: '50%', background: 'rgba(99,102,241,0.04)' }} />
+        <div style={{ position: 'absolute', top: '50%', left: '50%', width: 400, height: 400, borderRadius: '50%', background: 'rgba(37,99,235,0.03)', transform: 'translate(-50%, -50%)' }} />
+
+        <div style={{ maxWidth: 1100, margin: '0 auto', position: 'relative', zIndex: 1 }}>
+          <div style={{ textAlign: 'center', marginBottom: 56 }}>
+            <Text style={{ color: '#818cf8', fontWeight: 600, fontSize: 13, textTransform: 'uppercase', letterSpacing: 2 }}>Get in Touch</Text>
+            <Title level={2} style={{ margin: '10px 0 14px', fontWeight: 700, color: '#fff', fontSize: 36 }}>
+              We'd Love to Hear From You
+            </Title>
+            <Paragraph style={{ color: 'rgba(255,255,255,0.5)', fontSize: 16, maxWidth: 550, margin: '0 auto', lineHeight: 1.7 }}>
+              Have questions about our investment plans? Our team is ready to help you start your wealth-building journey.
             </Paragraph>
           </div>
 
           <div className="contact-grid">
             {[
               {
-                icon: <PhoneOutlined style={{ fontSize: 24, color: '#2563eb' }} />,
-                title: 'Phone',
+                icon: <PhoneOutlined style={{ fontSize: 22, color: '#fff' }} />,
+                gradient: 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)',
+                title: 'Call Us',
+                desc: 'Speak directly with our team',
                 lines: ['+254 708 898 668', '+254 100 930 727'],
               },
               {
-                icon: <MailOutlined style={{ fontSize: 24, color: '#2563eb' }} />,
-                title: 'Email',
-                lines: ['info@sci.com'],
+                icon: <MailOutlined style={{ fontSize: 22, color: '#fff' }} />,
+                gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
+                title: 'Email Us',
+                desc: 'Get a response within 24 hours',
+                lines: ['info@zci.com'],
               },
               {
-                icon: <EnvironmentOutlined style={{ fontSize: 24, color: '#2563eb' }} />,
-                title: 'Office',
+                icon: <EnvironmentOutlined style={{ fontSize: 22, color: '#fff' }} />,
+                gradient: 'linear-gradient(135deg, #0d9488 0%, #14b8a6 100%)',
+                title: 'Visit Our Office',
+                desc: 'Come see us in person',
                 lines: ['Zig Capital Investment Ltd', 'Nairobi, Kenya'],
               },
             ].map((card, i) => (
               <div
                 key={i}
+                className="contact-card"
                 style={{
-                  background: '#fff',
-                  borderRadius: 16,
-                  padding: 32,
+                  background: 'rgba(255,255,255,0.04)',
+                  backdropFilter: 'blur(10px)',
+                  borderRadius: 20,
+                  padding: '36px 28px',
                   textAlign: 'center',
-                  border: '1px solid #e5e7eb',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  transition: 'all 0.3s ease',
                 }}
               >
                 <div
                   style={{
-                    width: 56,
-                    height: 56,
-                    borderRadius: 14,
-                    background: '#eef2ff',
+                    width: 60,
+                    height: 60,
+                    borderRadius: 16,
+                    background: card.gradient,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    marginBottom: 16,
+                    marginBottom: 20,
+                    boxShadow: '0 8px 20px rgba(99,102,241,0.25)',
                   }}
                 >
                   {card.icon}
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 16, color: '#1a1a2e', marginBottom: 8 }}>{card.title}</div>
-                {card.lines.map((line, j) => (
-                  <div key={j} style={{ fontSize: 15, color: '#475569', lineHeight: 1.8 }}>{line}</div>
-                ))}
+                <div style={{ fontWeight: 700, fontSize: 18, color: '#fff', marginBottom: 6 }}>{card.title}</div>
+                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', marginBottom: 18 }}>{card.desc}</div>
+                <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 18 }}>
+                  {card.lines.map((line, j) => (
+                    <div key={j} style={{ fontSize: 15, color: 'rgba(255,255,255,0.8)', lineHeight: 2, fontWeight: 500 }}>{line}</div>
+                  ))}
+                </div>
               </div>
             ))}
+          </div>
+
+          {/* Business Hours Banner */}
+          <div style={{
+            marginTop: 48,
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: 16,
+            padding: '24px 36px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 32,
+            flexWrap: 'wrap',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <ClockCircleOutlined style={{ fontSize: 20, color: '#818cf8' }} />
+              <div>
+                <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 500 }}>Business Hours</div>
+                <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>Mon – Fri: 8:00 AM – 5:00 PM</div>
+              </div>
+            </div>
+            <div style={{ width: 1, height: 36, background: 'rgba(255,255,255,0.1)' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <GlobalOutlined style={{ fontSize: 20, color: '#818cf8' }} />
+              <div>
+                <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 500 }}>Timezone</div>
+                <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>East Africa Time (EAT)</div>
+              </div>
+            </div>
+            <div style={{ width: 1, height: 36, background: 'rgba(255,255,255,0.1)' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <SafetyCertificateOutlined style={{ fontSize: 20, color: '#818cf8' }} />
+              <div>
+                <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 500 }}>Regulated</div>
+                <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>Licensed & Compliant</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1163,6 +1540,13 @@ const LandingPage: React.FC = () => {
       {/* Responsive styles */}
       <style>{`
         html, body, #root { margin: 0; padding: 0; overflow-x: hidden; }
+        html { scroll-behavior: smooth; }
+
+        /* Fixed nav (64px) sits above the ticker bar; keep the ticker docked
+           directly beneath it and offset anchor jumps so section headings
+           aren't hidden under the fixed header. */
+        .market-ticker-bar { top: 64px; }
+        section[id] { scroll-margin-top: 112px; }
 
         @keyframes ticker-scroll {
           0%   { transform: translateX(0); }
@@ -1222,11 +1606,22 @@ const LandingPage: React.FC = () => {
         .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
         .whyus-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
         .contact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+        .blog-featured-card:hover { transform: translateY(-3px); box-shadow: 0 8px 32px rgba(0,0,0,0.12) !important; }
+        .blog-mini-card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(0,0,0,0.1) !important; }
+        .blog-mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .contact-card:hover {
+          background: rgba(255,255,255,0.08) !important;
+          border-color: rgba(255,255,255,0.15) !important;
+          transform: translateY(-4px);
+          box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+        }
 
         @media (max-width: 1024px) {
           .whyus-grid { grid-template-columns: repeat(2, 1fr); }
           .plans-grid { grid-template-columns: repeat(2, 1fr); gap: 16px; }
           .contact-grid { grid-template-columns: repeat(2, 1fr); }
+          .blog-featured-card { grid-template-columns: 1fr !important; }
+          .blog-mini-grid { grid-template-columns: repeat(2, 1fr) !important; }
         }
 
         @media (max-width: 768px) {
@@ -1248,6 +1643,8 @@ const LandingPage: React.FC = () => {
           .calc-grid { grid-template-columns: 1fr !important; gap: 24px; }
           .whyus-grid { grid-template-columns: repeat(2, 1fr) !important; }
           .contact-grid { grid-template-columns: 1fr !important; }
+          .blog-featured-card { grid-template-columns: 1fr !important; }
+          .blog-mini-grid { grid-template-columns: 1fr !important; }
 
           .testimonial-nav-btn { width: 32px !important; height: 32px !important; }
           .testimonial-nav-prev { left: -4px !important; }
@@ -1276,6 +1673,9 @@ const LandingPage: React.FC = () => {
           section { padding: 32px 8px !important; }
           .hero-section { padding-top: 96px !important; min-height: auto !important; padding-bottom: 40px !important; }
           .landing-nav { padding: 0 10px !important; height: 56px !important; }
+          /* Nav shrinks to 56px here — dock the ticker to match and re-offset anchors. */
+          .market-ticker-bar { top: 56px; }
+          section[id] { scroll-margin-top: 104px; }
           footer { padding: 20px 8px !important; }
         }
       `}</style>

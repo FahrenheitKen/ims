@@ -12,6 +12,7 @@ use App\Services\InvestmentService;
 use App\Services\PayoutService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PaymentController extends Controller
 {
@@ -89,6 +90,7 @@ class PaymentController extends Controller
         $oldAmount = (float) $payment->amount;
         $newAmount = (float) $validated['amount'];
 
+        return DB::transaction(function () use ($request, $investor, $payment, $validated, $oldAmount, $newAmount) {
         // Reverse existing allocations
         foreach ($payment->allocations as $allocation) {
             $schedule = $allocation->payoutSchedule;
@@ -153,6 +155,7 @@ class PaymentController extends Controller
         }
 
         return response()->json($payment->fresh()->load('allocations.payoutSchedule'));
+        }); // end DB::transaction
     }
 
     public function destroy(Request $request, Investor $investor, Payment $payment): JsonResponse

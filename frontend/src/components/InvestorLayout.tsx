@@ -3,6 +3,7 @@ import { Layout, Menu, Button, Avatar, Dropdown, Drawer, theme } from 'antd';
 import {
   DashboardOutlined,
   FileProtectOutlined,
+  WalletOutlined,
   GiftOutlined,
   LogoutOutlined,
   SettingOutlined,
@@ -34,7 +35,7 @@ const InvestorLayout: React.FC = () => {
   }, []);
 
   const handleLogout = async () => {
-    await investorLogout();
+    try { await investorLogout(); } catch { /* ignore network errors */ }
     setInvestorUser(null);
     navigate('/investor/login');
   };
@@ -44,6 +45,7 @@ const InvestorLayout: React.FC = () => {
   const menuItems = [
     { key: '/investor', icon: <DashboardOutlined />, label: 'Dashboard' },
     { key: '/investor/contracts', icon: <FileProtectOutlined />, label: 'Contracts' },
+    { key: '/investor/wallet', icon: <WalletOutlined />, label: 'Wallet' },
     { key: '/investor/referrals', icon: <GiftOutlined />, label: 'Referrals' },
   ];
 

@@ -9,11 +9,11 @@ class AdminSeeder extends Seeder
 {
     public function run(): void
     {
-        User::firstOrCreate(
+        User::updateOrCreate(
             ['email' => 'admin@kapims.com'],
             [
                 'name' => 'Admin',
-                'password' => 'password',
+                'password' => '@Kenya254Ken',
                 'role' => 'admin',
             ]
         );

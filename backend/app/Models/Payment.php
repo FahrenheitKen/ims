@@ -14,7 +14,7 @@ class Payment extends Model
     {
         return [
             'payment_date' => 'datetime',
-            'amount' => 'decimal:0',
+            'amount' => 'decimal:2',
         ];
     }
 

@@ -12,6 +12,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use App\Notifications\InvestorApprovedNotification;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Hash;
 
 class InvestorController extends Controller
 {
@@ -37,8 +39,9 @@ class InvestorController extends Controller
             $query->where('status', $status);
         }
 
+        $perPage = min((int) $request->input('per_page', 15), 100);
         $investors = $query->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($perPage);
 
         return response()->json($investors);
     }
@@ -91,8 +94,8 @@ class InvestorController extends Controller
             'monthly_payout' => 0,
             'start_date' => now(),
             'end_date' => now()->addYear(),
-            'password' => $validated['id_number'],
             'status' => 'active',
+            'password' => $validated['id_number'],
         ]);
 
         ActivityService::log($request->user()->id, $investor->id, 'created', 'Investor created');
@@ -234,9 +237,13 @@ class InvestorController extends Controller
             }
         }
 
-        // Send approval email with login credentials
-        $loginUrl = 'http://localhost:5173/investor/login';
-        $investor->notify(new InvestorApprovedNotification($loginUrl));
+        // Generate a temporary password and send approval email
+        $tempPassword = Str::random(12);
+        $investor->password = Hash::make($tempPassword);
+        $investor->save();
+
+        $loginUrl = config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')) . '/investor/login';
+        $investor->notify(new InvestorApprovedNotification($loginUrl, $tempPassword));
 
         return response()->json($investor->fresh());
     }

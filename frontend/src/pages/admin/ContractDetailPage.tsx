@@ -21,6 +21,10 @@ const ContractDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const contractId = Number(id);
   const navigate = useNavigate();
+
+  if (isNaN(contractId)) {
+    return <Text type="danger">Invalid contract ID</Text>;
+  }
   const queryClient = useQueryClient();
   const [payModal, setPayModal] = useState(false);
   const [topUpModal, setTopUpModal] = useState(false);
@@ -309,7 +313,7 @@ const ContractDetailPage: React.FC = () => {
           }} requiredMark={false}>
             <div className="pay-modal-form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
               <Form.Item name="amount" label={<Text strong style={{ fontSize: 13 }}>Amount (KES)</Text>} rules={[{ required: true, message: 'Enter amount' }]}>
-                <InputNumber
+                <InputNumber<number>
                   style={{ width: '100%' }}
                   size="large"
                   min={0.01}

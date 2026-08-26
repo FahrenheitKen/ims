@@ -10,7 +10,8 @@ class EnsureIsAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (!$request->user() || !($request->user() instanceof \App\Models\User)) {
+        $user = $request->user();
+        if (!$user || !($user instanceof \App\Models\User) || $user->role !== 'admin') {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 

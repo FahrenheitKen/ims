@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Contract;
 use App\Models\ContractTopupRequest;
 use App\Models\NewContractRequest;
 use App\Models\Investor;
@@ -40,12 +41,19 @@ class DashboardController extends Controller
             ->selectRaw('SUM(expected_amount - paid_amount) as total')
             ->value('total') ?? 0;
 
+        $activeContracts = Contract::where('status', 'active')->count();
+        $totalInvestors = Investor::where('status', 'active')->count();
+        $pendingPayouts = PayoutSchedule::where('status', 'pending')->count();
+
         return response()->json([
             'new_investors' => $newInvestors,
             'total_sum_invested' => (float) $totalSumInvested,
             'total_due_payout' => (float) $totalDuePayout,
             'total_payout_paid' => (float) $totalPayoutPaid,
             'total_overdue' => (float) $totalOverdue,
+            'active_contracts' => $activeContracts,
+            'total_investors' => $totalInvestors,
+            'pending_payouts' => $pendingPayouts,
         ]);
     }
 

@@ -7,6 +7,7 @@ use App\Models\Investor;
 use App\Models\InvestmentTransaction;
 use App\Models\PayoutSchedule;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class InvestmentService
 {
@@ -34,14 +35,16 @@ class InvestmentService
     public static function calculateMonthlyPayout(float $totalInvested, float $rate): float
     {
         $totalInterest = $totalInvested * $rate * 12;
-        return round(($totalInvested + $totalInterest) / 12);
+        return round(($totalInvested + $totalInterest) / 12, 2);
     }
 
     public static function generateInvestorId(): string
     {
-        $latest = Investor::withTrashed()->orderBy('id', 'desc')->first();
-        $nextNum = $latest ? $latest->id + 1 : 1;
-        return 'KAP-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+        return DB::transaction(function () {
+            $latest = Investor::withTrashed()->lockForUpdate()->orderBy('id', 'desc')->first();
+            $nextNum = $latest ? $latest->id + 1 : 1;
+            return 'KAP-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+        });
     }
 
     public function createInvestment(Investor $investor, float $amount, ?float $customRate = null): void
@@ -116,6 +119,7 @@ class InvestmentService
 
     public function processTopUp(Investor $investor, float $amount, string $date, ?string $note = null, ?Contract $contract = null): void
     {
+        DB::transaction(function () use ($investor, $amount, $date, $note, $contract) {
         $topUpDate = Carbon::parse($date);
 
         // Use the specified contract, or fall back to the latest active one
@@ -152,6 +156,7 @@ class InvestmentService
 
         // Recalculate investor-level aggregates
         $this->updateInvestorAggregates($investor);
+        }); // end DB::transaction
     }
 
     public function generateScheduleEntries(Investor $investor, Carbon $startDate, int $count, float $amount, ?Contract $contract = null): void

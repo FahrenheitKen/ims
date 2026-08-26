@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Card, Table, Tag, Typography, Spin, Descriptions, Space, Button, Modal, Form, InputNumber, Input, message, Alert, Tooltip } from 'antd';
+import { Card, Table, Tag, Typography, Spin, Descriptions, Button, Modal, Form, InputNumber, Input, message, Alert, Tooltip } from 'antd';
 import { EyeOutlined, ArrowLeftOutlined, PlusCircleOutlined, ClockCircleOutlined, FileAddOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getInvestorPortalContracts, getInvestorPortalContract, requestContractTopup, getMyTopupRequests, requestNewContract, getMyNewContractRequests, getPublicInvestmentPackages } from '../../api/investor';
-import { formatCurrency, formatDate, formatRate } from '../../utils/format';
+import { formatCurrency, formatDate, formatRate, getFallbackRate } from '../../utils/format';
 import type { PayoutSchedule, PaymentAllocation, Contract, ContractTopupRequest, NewContractRequest } from '../../types';
 
 const { Title, Text } = Typography;
@@ -45,9 +45,7 @@ const InvestorContractsPage: React.FC = () => {
 
   const getRate = (amount: number): number => {
     if (activePackages.length === 0) {
-      if (amount >= 500000) return 0.25;
-      if (amount >= 150000) return 0.2308;
-      return 0.175;
+      return getFallbackRate(amount);
     }
     const sorted = [...activePackages].sort((a, b) => b.min_amount - a.min_amount);
     const match = sorted.find(p => amount >= p.min_amount && (p.max_amount == null || amount <= p.max_amount));

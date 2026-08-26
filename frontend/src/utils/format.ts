@@ -28,3 +28,14 @@ export const formatDateTime = (date: string): string => {
 export const formatRate = (rate: number): string => {
   return `${(rate * 100).toFixed(2)}%`;
 };
+
+/**
+ * Get the fallback interest rate for a given investment amount.
+ * Used when investment packages haven't loaded from the API.
+ */
+export const getFallbackRate = (amount: number): number => {
+  if (amount >= 500000) return 0.25;
+  if (amount >= 150000) return 0.2308;
+  if (amount >= 50000) return 0.175;
+  return 0;
+};

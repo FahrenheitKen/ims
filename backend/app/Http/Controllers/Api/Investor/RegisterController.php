@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\Investor;
 
 use App\Http\Controllers\Controller;
 use App\Models\Investor;
+use App\Models\PhoneVerification;
+use App\Models\RegistrationToken;
 use App\Services\InvestmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,60 +15,67 @@ class RegisterController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'prefix' => 'nullable|string|max:10',
+            'registration_token' => 'required|string',
             'first_name' => 'required|string|max:255',
-            'second_name' => 'required|string|max:255',
-            'last_name' => 'nullable|string|max:255',
+            'second_name' => 'nullable|string|max:255',
+            'last_name' => 'required|string|max:255',
+            'date_of_birth' => 'required|date|before:today',
             'phone' => 'required|string|max:20',
-            'id_number' => 'required|string|unique:investors,id_number',
-            'other_phone' => 'nullable|string|max:20',
-            'email' => 'required|email|unique:investors,email',
-            'address' => 'required|string|max:255',
-            'city' => 'required|string|max:255',
-            'country' => 'required|string|max:255',
-            'tax_id' => 'nullable|string|max:50',
-            'next_of_kin_name' => 'nullable|string|max:255',
-            'next_of_kin_phone' => 'nullable|string|max:20',
-            'next_of_kin_relationship' => 'nullable|string|max:100',
-            'bank_name' => 'nullable|string|max:255',
-            'bank_account' => 'nullable|string|max:50',
-            'bank_branch' => 'nullable|string|max:255',
-            'initial_amount' => 'required|numeric|min:50000',
+            'id_type' => 'nullable|string|in:smart_driving_licence,national_id,passport,residence_permit',
+            'address' => 'nullable|string|max:500',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
+            'password' => 'required|string|min:8|confirmed',
             'referral_code' => 'nullable|string|max:10|exists:investors,referral_code',
         ]);
 
+        // Validate registration token
+        $token = RegistrationToken::where('token', $validated['registration_token'])->first();
+        if (!$token || !$token->isValid()) {
+            return response()->json(['message' => 'Invalid or expired registration link. Please start registration again.'], 422);
+        }
+
+        // Check if email already registered
+        if (Investor::where('email', $token->email)->exists()) {
+            return response()->json(['message' => 'An account with this email already exists. Please login instead.'], 422);
+        }
+
+        // Check phone verification status
+        $phoneVerified = PhoneVerification::where('phone', $validated['phone'])
+            ->where('verified', true)
+            ->exists();
+
         $investor = Investor::create([
             'investor_id' => InvestmentService::generateInvestorId(),
-            'prefix' => $validated['prefix'] ?? null,
             'first_name' => $validated['first_name'],
-            'second_name' => $validated['second_name'],
-            'last_name' => $validated['last_name'] ?? null,
+            'second_name' => $validated['second_name'] ?? null,
+            'last_name' => $validated['last_name'],
+            'date_of_birth' => $validated['date_of_birth'],
             'phone' => $validated['phone'],
-            'id_number' => $validated['id_number'],
-            'other_phone' => $validated['other_phone'] ?? null,
-            'email' => $validated['email'],
-            'address' => $validated['address'],
-            'city' => $validated['city'],
-            'country' => $validated['country'],
-            'tax_id' => $validated['tax_id'] ?? null,
-            'next_of_kin_name' => $validated['next_of_kin_name'] ?? null,
-            'next_of_kin_phone' => $validated['next_of_kin_phone'] ?? null,
-            'next_of_kin_relationship' => $validated['next_of_kin_relationship'] ?? null,
-            'bank_name' => $validated['bank_name'] ?? null,
-            'bank_account' => $validated['bank_account'] ?? null,
-            'bank_branch' => $validated['bank_branch'] ?? null,
-            'total_invested' => $validated['initial_amount'],
+            'phone_verified' => $phoneVerified,
+            'email' => $token->email,
+            'country' => $token->country,
+            'id_type' => $validated['id_type'] ?? null,
+            'id_verified' => false,
+            'address' => $validated['address'] ?? null,
+            'address_verified' => !empty($validated['latitude']),
+            'latitude' => $validated['latitude'] ?? null,
+            'longitude' => $validated['longitude'] ?? null,
+            'total_invested' => 0,
             'interest_rate' => 0,
             'monthly_payout' => 0,
             'start_date' => now(),
             'end_date' => now()->addYear(),
-            'password' => $validated['id_number'],
-            'password_changed' => false,
+            'password' => $validated['password'],
+            'password_changed' => true,
             'status' => 'pending',
             'referred_by_code' => $validated['referral_code'] ?? null,
         ]);
 
-        // Create referral record if a valid code was provided
+        // Mark registration token as used
+        $token->update(['used' => true]);
+
+        // Create referral record if code provided
         if (!empty($validated['referral_code'])) {
             $referrer = Investor::where('referral_code', $validated['referral_code'])->first();
             if ($referrer) {
@@ -79,8 +88,8 @@ class RegisterController extends Controller
         }
 
         return response()->json([
-            'message' => 'Registration successful! Your account is pending admin approval. You will receive an email with login details once approved.',
-            'investor' => $investor,
+            'message' => 'Registration successful! Your account is pending admin approval. You will receive an email once approved.',
+            'investor_id' => $investor->investor_id,
         ], 201);
     }
 }

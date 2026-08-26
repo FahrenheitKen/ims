@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Card, Descriptions, Tabs, Table, Tag, Button, Modal, Form, InputNumber, Input, Select, DatePicker, Upload, Space, Spin, message, Typography, Timeline } from 'antd';
-import { UploadOutlined, PlusOutlined, FilePdfOutlined, EditOutlined, DeleteOutlined, FileProtectOutlined } from '@ant-design/icons';
+import { Card, Descriptions, Tabs, Table, Tag, Button, Modal, Form, InputNumber, Input, Select, DatePicker, Upload, Space, Spin, message, Typography, Timeline, Dropdown } from 'antd';
+import { UploadOutlined, PlusOutlined, FilePdfOutlined, EditOutlined, DeleteOutlined, FileProtectOutlined, EyeOutlined, DownOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getInvestor, getStatement, getPayments, getDocuments, getActivities, updatePayment, deletePayment, uploadDocument, deleteDocument, renewContract, updateInvestor, getInvestorReferrals, getInvestorContracts, createContract, getTopupRequests, approveTopupRequest, rejectTopupRequest, getNewContractRequests, approveNewContractRequest, rejectNewContractRequest } from '../../api/admin';
+import { getInvestor, getStatement, getPayments, getDocuments, getActivities, updatePayment, deletePayment, uploadDocument, deleteDocument, renewContract, updateInvestor, getInvestorReferrals, getInvestorContracts, createContract, updateContract, deleteContract, getTopupRequests, approveTopupRequest, rejectTopupRequest, getNewContractRequests, approveNewContractRequest, rejectNewContractRequest } from '../../api/admin';
 import { formatCurrency, formatDate, formatDateTime, formatRate } from '../../utils/format';
 import type { PaymentAllocation, Document as DocType, Activity, Contract, ContractTopupRequest, NewContractRequest } from '../../types';
 import dayjs from 'dayjs';
@@ -21,15 +21,22 @@ const InvestorDetailPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const investorId = Number(id);
   const queryClient = useQueryClient();
+
+  if (isNaN(investorId)) {
+    return <Typography.Text type="danger">Invalid investor ID</Typography.Text>;
+  }
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'statement');
   const [stmtRange, setStmtRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
   const [editModal, setEditModal] = useState(false);
   const [editPayModal, setEditPayModal] = useState(false);
   const [editingPayment, setEditingPayment] = useState<any>(null);
   const [newContractModal, setNewContractModal] = useState(false);
+  const [editContractModal, setEditContractModal] = useState(false);
+  const [editingContract, setEditingContract] = useState<Contract | null>(null);
   const [editForm] = Form.useForm();
   const [editPayForm] = Form.useForm();
   const [newContractForm] = Form.useForm();
+  const [editContractForm] = Form.useForm();
   const navigate = useNavigate();
 
   const { data: investorData, isLoading } = useQuery({
@@ -149,6 +156,52 @@ const InvestorDetailPage: React.FC = () => {
     },
     onError: (err: any) => message.error(err.response?.data?.message || 'Failed to create contract'),
   });
+
+  const editContractMutation = useMutation({
+    mutationFn: (values: { total_invested: number; interest_rate: number; start_date: string }) =>
+      updateContract(editingContract!.id, values),
+    onSuccess: () => {
+      message.success('Contract updated successfully');
+      setEditContractModal(false);
+      setEditingContract(null);
+      queryClient.invalidateQueries({ queryKey: ['investor-contracts', investorId] });
+      queryClient.invalidateQueries({ queryKey: ['investor', investorId] });
+      queryClient.invalidateQueries({ queryKey: ['statement', investorId] });
+    },
+    onError: (err: any) => message.error(err.response?.data?.message || 'Failed to update contract'),
+  });
+
+  const deleteContractMutation = useMutation({
+    mutationFn: (id: number) => deleteContract(id),
+    onSuccess: () => {
+      message.success('Contract deleted successfully');
+      queryClient.invalidateQueries({ queryKey: ['investor-contracts', investorId] });
+      queryClient.invalidateQueries({ queryKey: ['investor', investorId] });
+      queryClient.invalidateQueries({ queryKey: ['statement', investorId] });
+    },
+    onError: (err: any) => message.error(err.response?.data?.message || 'Failed to delete contract'),
+  });
+
+  const openEditContract = (record: Contract) => {
+    setEditingContract(record);
+    editContractForm.setFieldsValue({
+      total_invested: Number(record.total_invested),
+      interest_rate: Number((Number(record.interest_rate) * 100).toFixed(2)),
+      start_date: dayjs(record.start_date),
+    });
+    setEditContractModal(true);
+  };
+
+  const confirmDeleteContract = (record: Contract) => {
+    Modal.confirm({
+      title: 'Delete Contract',
+      icon: <ExclamationCircleOutlined />,
+      content: `Are you sure you want to permanently delete contract ${record.contract_id}? This will remove all associated payout schedules, transactions, and allocations. This action cannot be undone.`,
+      okText: 'Delete',
+      okType: 'danger',
+      onOk: () => deleteContractMutation.mutateAsync(record.id),
+    });
+  };
 
   const editMutation = useMutation({
     mutationFn: (values: Record<string, unknown>) => updateInvestor(investorId, values),
@@ -637,9 +690,26 @@ const InvestorDetailPage: React.FC = () => {
               <Table
                 columns={[
                   {
-                    title: 'Action', key: 'action', width: 70, fixed: 'left' as const,
+                    title: 'Action', key: 'action', width: 110, fixed: 'left' as const,
                     render: (_: unknown, record: Contract) => (
-                      <Button type="link" size="small" onClick={() => navigate(`/admin/contracts/${record.id}`)}>View</Button>
+                      <Dropdown
+                        menu={{
+                          items: [
+                            { key: 'view', icon: <EyeOutlined />, label: 'View' },
+                            { key: 'edit', icon: <EditOutlined />, label: 'Edit' },
+                            { type: 'divider' },
+                            { key: 'delete', icon: <DeleteOutlined />, label: 'Delete', danger: true },
+                          ],
+                          onClick: ({ key }) => {
+                            if (key === 'view') navigate(`/admin/contracts/${record.id}`);
+                            if (key === 'edit') openEditContract(record);
+                            if (key === 'delete') confirmDeleteContract(record);
+                          },
+                        }}
+                        trigger={['click']}
+                      >
+                        <Button size="small" type="primary">Actions <DownOutlined /></Button>
+                      </Dropdown>
                     ),
                   },
                   { title: 'Contract ID', dataIndex: 'contract_id', key: 'contract_id', render: (v: string) => <strong>{v}</strong> },
@@ -858,6 +928,15 @@ const InvestorDetailPage: React.FC = () => {
           children: (
             <>
               <Upload
+                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                beforeUpload={(file) => {
+                  const maxSize = 10 * 1024 * 1024; // 10MB
+                  if (file.size > maxSize) {
+                    message.error('File too large (max 10MB)');
+                    return false;
+                  }
+                  return true;
+                }}
                 customRequest={({ file, onSuccess }) => {
                   uploadDocument(investorId, file as File).then(() => {
                     onSuccess?.({});
@@ -1004,6 +1083,34 @@ const InvestorDetailPage: React.FC = () => {
           </Form.Item>
           <Form.Item name="custom_interest_rate" label="Custom Interest Rate (%)" extra="Leave blank for auto-calculated rate based on amount">
             <InputNumber style={{ width: '100%' }} min={0} max={100} step={0.01} placeholder="Auto" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Edit Contract Modal */}
+      <Modal
+        title={`Edit Contract — ${editingContract?.contract_id || ''}`}
+        open={editContractModal}
+        onCancel={() => { setEditContractModal(false); setEditingContract(null); }}
+        onOk={() => editContractForm.validateFields().then(values => {
+          editContractMutation.mutate({
+            total_invested: values.total_invested,
+            interest_rate: values.interest_rate,
+            start_date: values.start_date.format('YYYY-MM-DD'),
+          });
+        })}
+        confirmLoading={editContractMutation.isPending}
+        okText="Save"
+      >
+        <Form form={editContractForm} layout="vertical" style={{ marginTop: 16 }}>
+          <Form.Item name="total_invested" label="Invested Amount" rules={[{ required: true, message: 'Required' }]}>
+            <InputNumber style={{ width: '100%' }} min={50000} step={10000} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={v => v!.replace(/,/g, '') as any} />
+          </Form.Item>
+          <Form.Item name="interest_rate" label="Interest Rate (%)" rules={[{ required: true, message: 'Required' }]}>
+            <InputNumber style={{ width: '100%' }} min={0} max={100} step={0.5} precision={2} />
+          </Form.Item>
+          <Form.Item name="start_date" label="Start Date" rules={[{ required: true, message: 'Required' }]}>
+            <DatePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>
