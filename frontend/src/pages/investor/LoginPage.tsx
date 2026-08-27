@@ -101,7 +101,7 @@ const InvestorLoginPage: React.FC = () => {
             Sign in to monitor your investments, track payouts, and manage your portfolio.
           </Text>
           <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, marginTop: 20 }}>
-            Zig Capital Investment Ltd.
+            Zig Capital Ltd.
           </div>
         </div>
       </div>

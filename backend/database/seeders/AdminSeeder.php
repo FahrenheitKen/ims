@@ -10,7 +10,7 @@ class AdminSeeder extends Seeder
     public function run(): void
     {
         User::updateOrCreate(
-            ['email' => 'admin@kapims.com'],
+            ['email' => 'info@firmly.co.ke'],
             [
                 'name' => 'Admin',
                 'password' => '@Kenya254Ken',

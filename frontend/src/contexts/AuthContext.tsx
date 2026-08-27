@@ -8,12 +8,15 @@ interface AuthContextType {
   investorUser: Investor | null;
   loading: boolean;
   setAdminUser: (user: User | null) => void;
-  setInvestorUser: (user: Investor | null) => void;
+  setInvestorUser: (investor: Investor | null) => void;
   checkAdminAuth: () => Promise<void>;
   checkInvestorAuth: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
+
+// Pages that don't need any auth check at all
+const PUBLIC_PATHS = ['/', '/admin/login', '/investor/login', '/investor/register', '/investor/reset-password'];
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [adminUser, setAdminUser] = useState<User | null>(null);
@@ -40,11 +43,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const init = async () => {
-      // Only check the relevant auth based on current path to avoid session conflicts
       const path = window.location.pathname;
+      // Skip auth entirely on public/landing pages
+      if (PUBLIC_PATHS.some(p => p === path || path.startsWith(p + '/'))) {
+        setLoading(false);
+        return;
+      }
       if (path.startsWith('/investor')) {
         await checkInvestorAuth();
-      } else {
+      } else if (path.startsWith('/admin')) {
         await checkAdminAuth();
       }
       setLoading(false);

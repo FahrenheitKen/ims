@@ -416,6 +416,7 @@ const LandingPage: React.FC = () => {
 
       {/* Hero Section */}
       <section
+        className="hero-section"
         style={{
           minHeight: '100vh',
           display: 'flex',
@@ -429,36 +430,26 @@ const LandingPage: React.FC = () => {
           position: 'relative',
           overflow: 'hidden',
         }}
-        className="hero-section"
       >
-        {/* Dark overlay for text readability */}
-        <div style={{ position: 'absolute', inset: 0, background: 'rgba(0, 10, 40, 0.55)', pointerEvents: 'none' }} />
+        {/* Desktop overlay */}
+        <div className="hero-overlay-desktop" style={{ position: 'absolute', inset: 0, background: 'rgba(0, 10, 40, 0.55)', pointerEvents: 'none' }} />
+        {/* Mobile gradient overlay — stronger for readability on small screens */}
+        <div className="hero-overlay-mobile" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: 'linear-gradient(180deg, rgba(0,8,30,0.82) 0%, rgba(0,8,30,0.55) 45%, rgba(0,8,30,0.88) 100%)' }} />
 
         <div style={{ maxWidth: 800, textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <div
-            style={{
-              display: 'inline-block',
-              background: 'rgba(255,255,255,0.15)',
-              color: '#fff',
-              padding: '6px 16px',
-              borderRadius: 20,
-              fontSize: 13,
-              fontWeight: 600,
-              marginBottom: 24,
-              backdropFilter: 'blur(4px)',
-            }}
-          >
+          <div className="hero-badge">
             Trusted Investment Partner
           </div>
           <Title className="hero-title" style={{ color: '#fff' }}>
             Grow Your Wealth with{' '}
-            <span style={{ color: '#60a5fa' }}>Zig Capital</span>{' '}
+            <span className="hero-highlight">Zig Capital</span>{' '}
             Investment
           </Title>
           <Paragraph className="hero-subtitle" style={{ color: 'rgba(255,255,255,0.85)' }}>
             Earn up to <strong style={{ color: '#fff' }}>12% monthly returns</strong> on your investment.
             Transparent, secure, and professionally managed investment plans designed for consistent growth.
           </Paragraph>
+
           <div className="hero-buttons">
             <Button
               type="primary"
@@ -467,6 +458,7 @@ const LandingPage: React.FC = () => {
               onClick={() => {
                 document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' });
               }}
+              className="hero-btn-primary"
               style={{ borderRadius: 10, height: 48, padding: '0 28px', fontSize: 15, fontWeight: 600 }}
             >
               View Investment Plans
@@ -477,25 +469,17 @@ const LandingPage: React.FC = () => {
               onClick={() => {
                 document.getElementById('calculator')?.scrollIntoView({ behavior: 'smooth' });
               }}
+              className="hero-btn-secondary"
               style={{ borderRadius: 10, height: 48, padding: '0 28px', fontSize: 15, fontWeight: 600 }}
             >
               Calculate Returns
             </Button>
           </div>
 
-          {/* Trust Indicators */}
-          <div className="trust-indicators">
-            {[
-              { icon: <SafetyCertificateOutlined />, label: 'Secure Investments' },
-              { icon: <RiseOutlined />, label: 'Up to 12% Returns' },
-              { icon: <TeamOutlined />, label: 'Trusted by Investors' },
-            ].map((item, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(255,255,255,0.9)' }}>
-                <span style={{ fontSize: 20, color: '#60a5fa' }}>{item.icon}</span>
-                <span style={{ fontSize: 14, fontWeight: 500 }}>{item.label}</span>
-              </div>
-            ))}
+          <div className="hero-mobile-cta">
+            <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>No minimums &middot; Start from KES 10,000</span>
           </div>
+
         </div>
       </section>
 
@@ -510,7 +494,7 @@ const LandingPage: React.FC = () => {
                 8 Years of Market Expertise, Working for You
               </Title>
               <Paragraph style={{ fontSize: 16, color: '#475569', lineHeight: 1.8, margin: '0 0 24px' }}>
-                At Zig Capital Investment, we turn 8 years of market expertise into results. We trade across metals, forex, and indices using dynamic long-term and short-term strategies. Our primary focus is on maximizing your investment potential while implementing rigorous risk management to safeguard against major losses.
+                At Zig Capital, we turn 8 years of market expertise into results. We trade across metals, forex, and indices using dynamic long-term and short-term strategies. Our primary focus is on maximizing your investment potential while implementing rigorous risk management to safeguard against major losses.
               </Paragraph>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 {[
@@ -1074,7 +1058,7 @@ const LandingPage: React.FC = () => {
                 label: <Text strong style={{ fontSize: 15 }}>What does Zig Capital do?</Text>,
                 children: (
                   <Text style={{ color: '#475569', lineHeight: 1.8 }}>
-                    Zig Capital Investment Ltd specialises in trading across forex, commodities, and financial markets. We pool investor funds and deploy them through professionally managed trading strategies to generate consistent returns. Our experienced trading team leverages market analysis, risk management, and diversified positions to deliver monthly payouts to our investors.
+                    Zig Capital Ltd specialises in trading across forex, commodities, and financial markets. We pool investor funds and deploy them through professionally managed trading strategies to generate consistent returns. Our experienced trading team leverages market analysis, risk management, and diversified positions to deliver monthly payouts to our investors.
                   </Text>
                 ),
               },
@@ -1440,7 +1424,7 @@ const LandingPage: React.FC = () => {
                 gradient: 'linear-gradient(135deg, #0d9488 0%, #14b8a6 100%)',
                 title: 'Visit Our Office',
                 desc: 'Come see us in person',
-                lines: ['Zig Capital Investment Ltd', 'Nairobi, Kenya'],
+                lines: ['Zig Capital Ltd', 'Nairobi, Kenya'],
               },
             ].map((card, i) => (
               <div
@@ -1533,7 +1517,7 @@ const LandingPage: React.FC = () => {
         }}
       >
         <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
-          All Rights Reserved by Zig Capital Investment Ltd. Developed by Bluechange Technology.
+          All Rights Reserved by Zig Capital Ltd. Developed by Bluechange Technology.
         </div>
       </footer>
 
@@ -1591,6 +1575,22 @@ const LandingPage: React.FC = () => {
           color: #2563eb;
         }
         .mobile-menu-btn { display: none !important; }
+
+        /* ===== Hero: desktop defaults ===== */
+        .hero-overlay-desktop { display: block; }
+        .hero-overlay-mobile { display: none; }
+        .hero-badge {
+          display: inline-block;
+          background: rgba(255,255,255,0.15);
+          color: #fff;
+          padding: 6px 16px;
+          border-radius: 20;
+          font-size: 13px;
+          font-weight: 600;
+          margin-bottom: 24px;
+          backdrop-filter: blur(4px);
+        }
+        .hero-highlight { color: #60a5fa; }
         .hero-title {
           font-size: 52px !important; font-weight: 800 !important; color: #fff !important;
           line-height: 1.15 !important; margin: 0 0 20px !important;
@@ -1600,7 +1600,11 @@ const LandingPage: React.FC = () => {
           margin: 0 auto 36px !important; line-height: 1.7 !important;
         }
         .hero-buttons { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+        .hero-mobile-cta { display: none; }
         .trust-indicators { display: flex; justify-content: center; gap: 40px; margin-top: 60px; flex-wrap: wrap; }
+        .trust-item { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,0.9); }
+        .trust-icon { font-size: 20px; color: #60a5fa; }
+        .trust-label { font-size: 14px; font-weight: 500; }
         .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; }
         .plans-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
         .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
@@ -1630,13 +1634,49 @@ const LandingPage: React.FC = () => {
           .mobile-menu-btn { display: inline-flex !important; }
 
           section { padding: 50px 16px !important; }
-          .hero-section { padding-top: 110px !important; }
+          .hero-section { padding: 140px 28px 48px !important; min-height: auto !important; }
 
-          .hero-title { font-size: 30px !important; }
-          .hero-subtitle { font-size: 15px !important; }
-          .hero-buttons { flex-direction: column; align-items: center; }
-          .hero-buttons .ant-btn { width: 100%; max-width: 300px; }
-          .trust-indicators { gap: 20px; margin-top: 36px; }
+          /* Swap overlays: hide desktop flat overlay, show mobile gradient */
+          .hero-overlay-desktop { display: none !important; }
+          .hero-overlay-mobile { display: block !important; }
+
+          .hero-badge {
+            font-size: 11px !important; padding: 5px 14px !important;
+            margin-bottom: 18px !important; letter-spacing: 0.5px;
+          }
+          .hero-title { font-size: 32px !important; line-height: 1.2 !important; margin-bottom: 14px !important; }
+          .hero-highlight { color: #60a5fa; }
+          .hero-subtitle {
+            font-size: 14px !important; line-height: 1.65 !important;
+            margin: 0 auto 28px !important; max-width: 90% !important;
+          }
+          .hero-buttons {
+            flex-direction: column; align-items: center; gap: 12px;
+          }
+          .hero-btn-primary,
+          .hero-btn-secondary {
+            width: 100% !important; max-width: 320px !important; height: 46px !important;
+            font-size: 14px !important; border-radius: 10px !important;
+          }
+          .hero-btn-secondary { background: rgba(255,255,255,0.12) !important; color: #fff !important; border: 1px solid rgba(255,255,255,0.25) !important; }
+          .hero-btn-secondary:hover { background: rgba(255,255,255,0.2) !important; border-color: rgba(255,255,255,0.4) !important; }
+
+          .hero-mobile-cta {
+            display: block; margin-top: 16px; margin-bottom: 4px;
+          }
+
+          .trust-indicators {
+            gap: 16px !important; margin-top: 32px !important;
+            flex-wrap: nowrap; justify-content: center;
+          }
+          .trust-item {
+            flex-direction: column; gap: 4px !important; text-align: center;
+            background: rgba(255,255,255,0.08); backdrop-filter: blur(6px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px; padding: 12px 14px;
+          }
+          .trust-icon { font-size: 18px !important; }
+          .trust-label { font-size: 11px !important; font-weight: 500; white-space: nowrap; }
 
           .about-grid { grid-template-columns: 1fr !important; gap: 32px; }
           .plans-grid { grid-template-columns: 1fr !important; }
@@ -1654,26 +1694,35 @@ const LandingPage: React.FC = () => {
         }
 
         @media (max-width: 576px) {
-          .hero-section { padding-top: 100px !important; }
-          .hero-title { font-size: 26px !important; line-height: 1.2 !important; }
-          .hero-subtitle { font-size: 14px !important; }
+          .hero-section { padding: 130px 20px 40px !important; }
+          .hero-title { font-size: 28px !important; line-height: 1.22 !important; }
+          .hero-subtitle { font-size: 13px !important; margin-bottom: 22px !important; }
+          .hero-badge { font-size: 10px !important; padding: 4px 12px !important; margin-bottom: 14px !important; }
+          .trust-indicators { gap: 10px !important; margin-top: 24px !important; }
+          .trust-item { padding: 10px 10px !important; }
+          .trust-label { font-size: 10px !important; }
           .whyus-grid { grid-template-columns: 1fr !important; }
           section { padding: 40px 12px !important; }
         }
 
         @media (max-width: 480px) {
-          .hero-title { font-size: 22px !important; }
-          .trust-indicators { flex-direction: column; align-items: center; gap: 12px; }
+          .hero-title { font-size: 26px !important; }
+          .hero-btn-primary, .hero-btn-secondary { max-width: 100% !important; }
+          .trust-indicators {
+            gap: 8px !important;
+          }
+          .trust-item { padding: 8px 8px !important; border-radius: 10px !important; }
+          .trust-icon { font-size: 16px !important; }
           .testimonial-nav-prev { left: 2px !important; }
           .testimonial-nav-next { right: 2px !important; }
         }
         @media (max-width: 360px) {
-          .hero-title { font-size: 20px !important; }
-          .hero-subtitle { font-size: 13px !important; }
+          .hero-section { padding: 120px 16px 32px !important; }
+          .hero-title { font-size: 24px !important; }
+          .hero-subtitle { font-size: 12px !important; }
+          .hero-btn-primary, .hero-btn-secondary { height: 42px !important; font-size: 13px !important; }
           section { padding: 32px 8px !important; }
-          .hero-section { padding-top: 96px !important; min-height: auto !important; padding-bottom: 40px !important; }
           .landing-nav { padding: 0 10px !important; height: 56px !important; }
-          /* Nav shrinks to 56px here — dock the ticker to match and re-offset anchors. */
           .market-ticker-bar { top: 56px; }
           section[id] { scroll-margin-top: 104px; }
           footer { padding: 20px 8px !important; }

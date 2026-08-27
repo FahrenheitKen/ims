@@ -21,7 +21,7 @@ const SettingsContext = createContext<AppSettings>({
   refresh: async () => {},
 });
 
-const STORAGE_BASE = (import.meta.env.VITE_APP_BASE_URL || 'http://localhost:8000') + '/storage/';
+const STORAGE_BASE = '/storage/';
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [appName, setAppName] = useState('KAP IMS');

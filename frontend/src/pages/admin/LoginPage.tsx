@@ -35,8 +35,9 @@ const LoginPage: React.FC = () => {
         message.success('Login successful');
         navigate('/admin');
       }
-    } catch {
-      message.error('Invalid credentials');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Login failed. Please try again.';
+      message.error(msg);
     } finally {
       setLoading(false);
     }
@@ -143,7 +144,7 @@ const LoginPage: React.FC = () => {
         <div style={{ position: 'relative', zIndex: 1 }}>
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 20 }}>
             <Text style={{ color: 'rgba(255,255,255,0.25)', fontSize: 11 }}>
-              Zig Capital Investment Ltd.
+              Zig Capital Ltd.
             </Text>
           </div>
         </div>

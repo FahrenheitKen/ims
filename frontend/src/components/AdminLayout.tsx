@@ -232,7 +232,7 @@ const AdminLayout: React.FC = () => {
           <Outlet />
         </Content>
         <Footer style={{ textAlign: 'center', padding: '12px 16px', color: 'rgba(0,0,0,0.45)', fontSize: 13 }}>
-          All Rights Reserved by Zig Capital Investment. Developed by Bluechange Technology.
+          All Rights Reserved by Zig Capital. Developed by Bluechange Technology.
         </Footer>
       </Layout>
     </Layout>

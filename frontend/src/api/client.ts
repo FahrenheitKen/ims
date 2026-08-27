@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
-const APP_BASE_URL = import.meta.env.VITE_APP_BASE_URL || 'http://localhost:8000';
+const APP_BASE_URL = import.meta.env.VITE_APP_BASE_URL ?? window.location.origin;
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -29,14 +29,17 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+// Public paths that should never trigger an auth redirect
+const PUBLIC_PATHS = ['/', '/admin/login', '/investor/login', '/investor/register', '/investor/reset-password'];
+
 // Interceptor: handle 401 (session expired) by redirecting to login
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       const path = window.location.pathname;
-      // Don't redirect if already on a login or public page
-      if (!path.endsWith('/login') && !path.startsWith('/investor/register') && !path.startsWith('/investor/reset-password')) {
+      // Don't redirect from public/landing pages
+      if (!PUBLIC_PATHS.some(p => p === path || path.startsWith(p + '/'))) {
         const isInvestorRoute = path.startsWith('/investor');
         window.location.href = isInvestorRoute ? '/investor/login' : '/admin/login';
       }

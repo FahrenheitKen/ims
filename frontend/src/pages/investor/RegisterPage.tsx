@@ -71,7 +71,7 @@ const BrandingPanel: React.FC = () => {
           Join thousands of investors building their financial future with Zig Capital.
         </Text>
         <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, marginTop: 20 }}>
-          Zig Capital Investment Ltd.
+          Zig Capital Ltd.
         </div>
       </div>
     </div>

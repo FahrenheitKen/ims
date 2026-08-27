@@ -12,18 +12,29 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'es2020',
+    cssCodeSplit: true,
     // Split large third-party libraries into their own chunks so browsers can
     // cache them independently and the landing page only fetches what it needs.
     rollupOptions: {
       output: {
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          antd: ['antd', '@ant-design/icons'],
+          'antd-core': ['antd'],
+          'antd-icons': ['@ant-design/icons'],
           // Export-only libs — used solely by admin report/detail pages.
-          export: ['xlsx', 'jspdf', 'jspdf-autotable', 'file-saver'],
+          'export-libs': ['xlsx', 'jspdf', 'jspdf-autotable', 'file-saver'],
+          'query': ['@tanstack/react-query'],
         },
       },
     },
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 1600,
+    minify: 'terser',
+    terserOptions: {
+      compress: {
+        drop_console: true,
+        drop_debugger: true,
+      },
+    },
   },
 })

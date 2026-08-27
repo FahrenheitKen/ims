@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use App\Mail\MfaVerificationMail;
 
 class AuthController extends Controller
 {
@@ -24,7 +25,7 @@ class AuthController extends Controller
 
         $user = Auth::user();
 
-        // Generate MFA code and send via email
+        // Generate MFA code and send via branded email
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $user->mfa_code = Hash::make($code);
         $user->mfa_code_expires_at = now()->addMinutes(10);
@@ -37,11 +38,8 @@ class AuthController extends Controller
             $request->session()->regenerateToken();
         }
 
-        // Send MFA code via email
-        Mail::raw("Your admin login verification code is: {$code}\n\nThis code expires in 10 minutes.", function ($message) use ($user) {
-            $message->to($user->email)
-                ->subject('Admin Login Verification Code');
-        });
+        // Send branded MFA code email
+        Mail::to($user->email)->send(new MfaVerificationMail($code, $user->name));
 
         return response()->json([
             'mfa_required' => true,

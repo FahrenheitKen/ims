@@ -20,13 +20,13 @@ class RegistrationVerifyNotification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Verify Your Email — Zig Capital Investment')
+            ->subject('Verify Your Email — Zig Capital')
             ->greeting('Welcome to Zig Capital!')
             ->line('You\'re one step away from creating your investment account.')
             ->line('Click the button below to verify your email and continue your registration.')
             ->action('Continue Registration', $this->url)
             ->line('This link expires in 24 hours.')
             ->line('If you did not request this, please ignore this email.')
-            ->salutation('Zig Capital Investment Ltd');
+            ->salutation('Zig Capital Ltd');
     }
 }
