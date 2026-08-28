@@ -446,7 +446,7 @@ const LandingPage: React.FC = () => {
             Investment
           </Title>
           <Paragraph className="hero-subtitle" style={{ color: 'rgba(255,255,255,0.85)' }}>
-            Earn up to <strong style={{ color: '#fff' }}>12% monthly returns</strong> on your investment.
+            Earn up to <strong style={{ color: '#fff' }}>10% monthly returns</strong> on your investment.
             Transparent, secure, and professionally managed investment plans designed for consistent growth.
           </Paragraph>
 
@@ -499,7 +499,7 @@ const LandingPage: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 {[
                   { value: '8+', label: 'Years Experience' },
-                  { value: '12%', label: 'Max Monthly Returns' },
+                  { value: '10%', label: 'Max Monthly Returns' },
                   { value: '100+', label: 'Active Investors' },
                   { value: '24/7', label: 'Portal Access' },
                 ].map((stat, i) => (
@@ -846,7 +846,7 @@ const LandingPage: React.FC = () => {
           <div className="whyus-grid">
             {[
               { icon: <SafetyCertificateOutlined />, title: 'Secure', desc: 'Your investment is safeguarded with robust financial protocols.' },
-              { icon: <RiseOutlined />, title: 'High Returns', desc: 'Earn competitive monthly interest rates of up to 12%.' },
+              { icon: <RiseOutlined />, title: 'High Returns', desc: 'Earn competitive monthly interest rates of up to 10%.' },
               { icon: <BankOutlined />, title: 'Transparent', desc: 'Track every payout through your personal investor portal.' },
               { icon: <TeamOutlined />, title: 'Dedicated Support', desc: 'Get personalized support from our investment team.' },
             ].map((item, i) => (
