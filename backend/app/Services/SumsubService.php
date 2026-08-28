@@ -12,9 +12,10 @@ class SumsubService
 
     public function __construct()
     {
-        $this->appToken = config('sumsub.app_token');
-        $this->secretKey = config('sumsub.secret_key');
-        $this->baseUrl = config('sumsub.base_url');
+        $this->appToken = config('sumsub.app_token') ?? '';
+        $this->secretKey = config('sumsub.secret_key') ?? '';
+        $this->baseUrl = config('sumsub.base_url', 'https://api.sumsub.com');
+        // Allow missing config — kyc is optional; throw friendly error only when called
     }
 
     private function createSignature(string $ts, string $method, string $url, string $body = ''): string
@@ -27,9 +28,12 @@ class SumsubService
      */
     public function getAccessToken(string $externalUserId, ?string $levelName = null): string
     {
+        if (empty($this->appToken) || empty($this->secretKey)) {
+            throw new \Exception('Sumsub not configured — set SUMSUB_APP_TOKEN and SUMSUB_SECRET_KEY or skip KYC.');
+        }
         $levelName = $levelName ?? config('sumsub.level_name');
         $url = '/resources/accessTokens?userId=' . urlencode($externalUserId)
-             . '&levelName=' . urlencode($levelName);
+              . '&levelName=' . urlencode($levelName);
 
         $ts = (string) time();
         $sig = $this->createSignature($ts, 'POST', $url);
@@ -52,6 +56,9 @@ class SumsubService
      */
     public function getApplicantStatus(string $applicantId): array
     {
+        if (empty($this->appToken) || empty($this->secretKey)) {
+            return [];
+        }
         $url = '/resources/applicants/' . $applicantId . '/requiredIdDocsStatus';
         $ts = (string) time();
         $sig = $this->createSignature($ts, 'GET', $url);

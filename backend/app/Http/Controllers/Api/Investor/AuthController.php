@@ -8,7 +8,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use App\Mail\MfaVerificationMail;
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
@@ -36,9 +38,69 @@ class AuthController extends Controller
             return response()->json(['message' => 'Your account has been deactivated. Please contact support.'], 403);
         }
 
+        // Generate MFA code and send via email
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $investor->mfa_code = Hash::make($code);
+        $investor->mfa_code_expires_at = now()->addMinutes(10);
+        $investor->save();
+
+        // Log out until MFA verified
+        Auth::guard('investor')->logout();
+        if ($request->hasSession()) {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
+        // Send MFA code email (branded)
+        try {
+            $name = trim($investor->first_name . ' ' . ($investor->last_name ?? ''));
+            Mail::to($investor->email)->send(new MfaVerificationMail($code, $name ?: $investor->email));
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to send investor MFA email', ['email' => $investor->email, 'error' => $e->getMessage()]);
+        }
+
+        return response()->json([
+            'mfa_required' => true,
+            'email' => $investor->email,
+            'message' => 'Verification code sent to your email',
+        ]);
+    }
+
+    public function verifyMfa(Request $request): JsonResponse
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'code' => 'required|string|size:6',
+        ]);
+
+        $investor = Investor::where('email', $request->email)->first();
+        if (!$investor || !$investor->mfa_code || !$investor->mfa_code_expires_at) {
+            return response()->json(['message' => 'No pending verification. Please login again.'], 422);
+        }
+
+        if ($investor->mfa_code_expires_at->isPast()) {
+            $investor->mfa_code = null;
+            $investor->mfa_code_expires_at = null;
+            $investor->save();
+            return response()->json(['message' => 'Verification code has expired. Please login again.'], 422);
+        }
+
+        if (!Hash::check($request->code, $investor->mfa_code)) {
+            return response()->json(['message' => 'Invalid verification code'], 422);
+        }
+
+        // Clear MFA code
+        $investor->mfa_code = null;
+        $investor->mfa_code_expires_at = null;
+        $investor->save();
+
+        // Log in the investor
+        Auth::guard('investor')->login($investor);
         if ($request->hasSession()) {
             $request->session()->regenerate();
         }
+
+        $investor->refresh();
 
         return response()->json([
             'investor' => $investor,

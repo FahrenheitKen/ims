@@ -9,7 +9,7 @@ class WithdrawalRequest extends Model
 {
     protected $fillable = [
         'investor_id', 'amount', 'phone_number', 'status',
-        'mpesa_conversation_id', 'mpesa_receipt', 'failure_reason', 'processed_at',
+        'mpesa_conversation_id', 'mpesa_receipt', 'sasapay_transaction_id', 'sasapay_status', 'failure_reason', 'processed_at',
     ];
 
     protected function casts(): array

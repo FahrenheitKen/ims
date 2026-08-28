@@ -3,8 +3,10 @@
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Contracts\Mail\Mailer;
+use Illuminate\Mail\Message;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\View;
 
 class RegistrationVerifyNotification extends Notification
 {
@@ -17,16 +19,10 @@ class RegistrationVerifyNotification extends Notification
         return ['mail'];
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public function toMail(object $notifiable): \Illuminate\Notifications\Messages\MailMessage
     {
-        return (new MailMessage)
+        return (new \Illuminate\Notifications\Messages\MailMessage)
             ->subject('Verify Your Email — Zig Capital')
-            ->greeting('Welcome to Zig Capital!')
-            ->line('You\'re one step away from creating your investment account.')
-            ->line('Click the button below to verify your email and continue your registration.')
-            ->action('Continue Registration', $this->url)
-            ->line('This link expires in 24 hours.')
-            ->line('If you did not request this, please ignore this email.')
-            ->salutation('Zig Capital Ltd');
+            ->view('emails.registration-verification', ['url' => $this->url]);
     }
 }

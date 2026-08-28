@@ -20,6 +20,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCsrfCookie } from '../../api/client';
 import { preRegister, verifyRegistrationToken, sendOtp, verifyOtp, investorRegister, getKycAccessToken } from '../../api/investor';
 import snsWebSdk from '@sumsub/websdk';
+import dayjs from 'dayjs';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -81,11 +82,18 @@ const BrandingPanel: React.FC = () => {
 /* ── Pre-Registration (no token) ── */
 const PreRegisterFlow: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [step, setStep] = useState(0);
   const [country, setCountry] = useState<string | undefined>();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+
+  // Capture referral from URL (?ref= or ?referral_code=) and persist
+  useEffect(() => {
+    const ref = searchParams.get('ref') || searchParams.get('referral_code') || searchParams.get('referral');
+    if (ref) localStorage.setItem('zig_referral_code', ref.trim().toUpperCase());
+  }, [searchParams]);
 
   const handleSendEmail = async () => {
     if (!email || !country) return;
@@ -253,11 +261,82 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoData, setGeoData] = useState<{ lat: number; lng: number; address: string } | null>(null);
 
+  // Persist progress across refresh
+  const storageKey = `zig_register_${tokenStr}`;
+
   useEffect(() => {
     verifyRegistrationToken(tokenStr)
       .then(res => { setTokenData(res.data); setTokenLoading(false); })
       .catch(() => { setTokenError(true); setTokenLoading(false); });
   }, [tokenStr]);
+
+  // Restore saved progress
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (typeof saved.regStep === 'number') setRegStep(saved.regStep);
+      if (saved.phoneVerified) setPhoneVerified(true);
+      if (saved.otpSent) setOtpSent(true);
+      if (saved.debugCode) setDebugCode(saved.debugCode);
+      if (saved.skipId) setSkipId(true);
+      if (saved.kycCompleted) setKycCompleted(true);
+      if (saved.kycStarted) setKycStarted(true);
+      if (saved.geoData) setGeoData(saved.geoData);
+      if (saved.formValues) {
+        const fv: any = { ...saved.formValues };
+        if (fv.date_of_birth && typeof fv.date_of_birth === 'string') {
+          const d = dayjs(fv.date_of_birth);
+          if (d.isValid()) fv.date_of_birth = d;
+          else delete fv.date_of_birth;
+        }
+        // defer to next tick so form is mounted
+        setTimeout(() => form.setFieldsValue(fv), 0);
+      }
+    } catch {}
+  }, [storageKey, form]);
+
+  // Auto-fill referral code from URL (?ref=) or saved referral
+  useEffect(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const refFromUrl = urlParams.get('ref') || urlParams.get('referral_code') || urlParams.get('referral');
+      const refFromStorage = localStorage.getItem('zig_referral_code');
+      const ref = (refFromUrl || refFromStorage || '').trim().toUpperCase();
+      if (ref) {
+        if (refFromUrl) localStorage.setItem('zig_referral_code', ref);
+        const current = form.getFieldValue('referral_code');
+        if (!current) form.setFieldsValue({ referral_code: ref });
+      }
+    } catch {}
+  }, [form, tokenStr]);
+
+  // Save progress on key state changes
+  useEffect(() => {
+    try {
+      const rawValues: any = form.getFieldsValue();
+      const formValues: any = { ...rawValues };
+      if (formValues.date_of_birth && typeof formValues.date_of_birth.format === 'function') {
+        formValues.date_of_birth = formValues.date_of_birth.format('YYYY-MM-DD');
+      }
+      const payload = { regStep, phoneVerified, otpSent, debugCode, skipId, kycCompleted, kycStarted, geoData, formValues };
+      localStorage.setItem(storageKey, JSON.stringify(payload));
+    } catch {}
+  }, [regStep, phoneVerified, otpSent, debugCode, skipId, kycCompleted, kycStarted, geoData, storageKey, form]);
+
+  const persistFormValues = useCallback(() => {
+    try {
+      const rawValues: any = form.getFieldsValue();
+      const formValues: any = { ...rawValues };
+      if (formValues.date_of_birth && typeof formValues.date_of_birth.format === 'function') {
+        formValues.date_of_birth = formValues.date_of_birth.format('YYYY-MM-DD');
+      }
+      const prevRaw = localStorage.getItem(storageKey);
+      const prev = prevRaw ? JSON.parse(prevRaw) : {};
+      localStorage.setItem(storageKey, JSON.stringify({ ...prev, formValues, regStep, phoneVerified, otpSent, debugCode, skipId, kycCompleted, kycStarted, geoData }));
+    } catch {}
+  }, [form, storageKey, regStep, phoneVerified, otpSent, debugCode, skipId, kycCompleted, kycStarted, geoData]);
 
   const handleSendOtp = async () => {
     const phone = form.getFieldValue('phone');
@@ -292,7 +371,7 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
   };
 
   const handleGetLocation = useCallback(() => {
-    if (!navigator.geolocation) { message.error('Geolocation is not supported by your browser.'); return; }
+    if (!navigator.geolocation) { message.warning('Geolocation not supported by your browser. Please enter your address manually.'); return; }
     setGeoLoading(true);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
@@ -310,8 +389,31 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
         }
         setGeoLoading(false);
       },
-      () => { message.error('Location access denied. You can enter your address manually.'); setGeoLoading(false); },
-      { enableHighAccuracy: true, timeout: 10000 }
+      async (err: any) => {
+        console.warn('Geolocation failed:', err);
+        // IP fallback when permission denied / unavailable
+        try {
+          const ipRes = await fetch('https://ipapi.co/json/');
+          if (ipRes.ok) {
+            const ipData = await ipRes.json();
+            if (ipData.latitude && ipData.longitude) {
+              const addr = [ipData.city, ipData.region, ipData.country_name].filter(Boolean).join(', ') || `${ipData.latitude}, ${ipData.longitude}`;
+              setGeoData({ lat: Number(ipData.latitude), lng: Number(ipData.longitude), address: addr });
+              form.setFieldsValue({ address: addr, latitude: Number(ipData.latitude), longitude: Number(ipData.longitude) });
+              message.success('Location approximated from IP. You can edit if needed.');
+              setGeoLoading(false);
+              return;
+            }
+          }
+        } catch {}
+        let msg = 'You can enter your address manually.';
+        if (err?.code === 1) msg = 'Location permission denied. Please allow access in browser settings or enter address manually — the address field is editable.';
+        else if (err?.code === 2) msg = 'Location unavailable. Please enter your address manually.';
+        else if (err?.code === 3) msg = 'Location request timed out. Try again or enter address manually.';
+        message.info(msg);
+        setGeoLoading(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   }, [form]);
 
@@ -377,6 +479,17 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
+      // Sanitize referral_code — allow pasted referral URL
+      let referralCode = values.referral_code ? String(values.referral_code).trim().toUpperCase() : null;
+      if (referralCode && referralCode.includes('?')) {
+        try {
+          const u = new URL(referralCode, window.location.origin);
+          const ref = u.searchParams.get('ref') || u.searchParams.get('referral_code') || u.searchParams.get('referral');
+          if (ref) referralCode = ref.trim().toUpperCase();
+          else if (referralCode.includes('REF=')) referralCode = referralCode.split('REF=')[1].split('&')[0].trim().toUpperCase();
+        } catch {}
+      }
+      if (referralCode) referralCode = referralCode.slice(0, 10);
       setLoading(true);
       await getCsrfCookie();
       await investorRegister({
@@ -392,8 +505,10 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
         longitude: geoData?.lng ?? null,
         password: values.password,
         password_confirmation: values.password_confirmation,
-        referral_code: values.referral_code || null,
+        referral_code: referralCode || null,
       });
+      localStorage.removeItem(storageKey);
+      localStorage.removeItem('zig_referral_code');
       setSuccess(true);
     } catch (err: any) {
       if (err.response?.data?.errors) {
@@ -476,7 +591,7 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
             />
           </div>
 
-          <Form form={form} layout="vertical" size="large">
+          <Form form={form} layout="vertical" size="large" onValuesChange={persistFormValues}>
             {/* Step 0: Personal Details */}
             <div style={{ display: regStep === 0 ? 'block' : 'none' }}>
               <div className="reg-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
@@ -530,8 +645,18 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
                   <Input.Password prefix={<LockOutlined style={{ color: '#94a3b8' }} />} placeholder="Confirm password" />
                 </Form.Item>
               </div>
-              <Form.Item name="referral_code" label="Referral Code">
-                <Input placeholder="Enter referral code (optional)" maxLength={10} style={{ textTransform: 'uppercase' }} />
+              <Form.Item name="referral_code" label="Referral Code" extra="If you were invited, paste the referral link or code. It auto-fills when you use a referral link.">
+                <Input placeholder="Enter referral code or paste referral link" maxLength={100} style={{ textTransform: 'uppercase' }} onChange={(e) => {
+                  // Allow pasting full URL — extract ?ref= value
+                  const v = e.target.value;
+                  try {
+                    if (v.includes('?')) {
+                      const u = new URL(v, window.location.origin);
+                      const ref = u.searchParams.get('ref') || u.searchParams.get('referral_code');
+                      if (ref) { form.setFieldsValue({ referral_code: ref.trim().toUpperCase() }); return; }
+                    }
+                  } catch {}
+                }} />
               </Form.Item>
             </div>
 
@@ -555,8 +680,14 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
               )}
               {otpSent && !phoneVerified && (
                 <div>
-                  <Form.Item name="otp_code" label="Verification Code" rules={[{ required: true, message: 'Enter the 6-digit code' }]}>
-                    <Input placeholder="Enter 6-digit code" maxLength={6} style={{ letterSpacing: 8, textAlign: 'center', fontWeight: 700, fontSize: 20 }} />
+                  <Form.Item name="otp_code" label="Verification Code" rules={[{ required: true, message: 'Enter the 6-digit code' }, { len: 6, message: 'Enter all 6 digits' }]}>
+                    <Input.OTP
+                      length={6}
+                      autoFocus
+                      formatter={(str) => str.replace(/\D/g, '')}
+                      style={{ display: 'flex', justifyContent: 'center', gap: 8 }}
+                      inputMode="numeric"
+                    />
                   </Form.Item>
                   {debugCode && (
                     <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: 13, color: '#92400e' }}>
@@ -741,6 +872,17 @@ const responsiveCSS = `
   }
   @media (max-width: 480px) {
     .register-container > div:nth-child(2) { padding: 16px 12px !important; align-items: flex-start !important; }
+  }
+  .ant-otp-input {
+    width: 48px !important;
+    height: 56px !important;
+    font-size: 22px !important;
+    font-weight: 700 !important;
+    border-radius: 10px !important;
+    text-align: center;
+  }
+  @media (max-width: 400px) {
+    .ant-otp-input { width: 42px !important; height: 50px !important; font-size: 20px !important; }
   }
 `;
 

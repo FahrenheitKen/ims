@@ -6,7 +6,7 @@ import {
   ArrowLeftOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { investorLogin, changePassword, forgotPassword } from '../../api/investor';
+import { investorLogin, investorVerifyMfa, changePassword, forgotPassword } from '../../api/investor';
 import { useAuth } from '../../contexts/AuthContext';
 
 const { Text, Title, Link } = Typography;
@@ -18,6 +18,11 @@ const InvestorLoginPage: React.FC = () => {
   const [showPasswordChange, setShowPasswordChange] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [forgotLoading, setForgotLoading] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaEmail, setMfaEmail] = useState('');
+  const [mfaLoading, setMfaLoading] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
+  const [pendingLoginValues, setPendingLoginValues] = useState<{ email: string; password: string } | null>(null);
   const [pwForm] = Form.useForm();
   const [forgotForm] = Form.useForm();
 
@@ -25,6 +30,13 @@ const InvestorLoginPage: React.FC = () => {
     setLoading(true);
     try {
       const { data } = await investorLogin(values.email, values.password);
+      if (data.mfa_required) {
+        setMfaEmail(data.email || values.email);
+        setMfaRequired(true);
+        setPendingLoginValues(values);
+        message.success(data.message || 'Verification code sent to your email');
+        return;
+      }
       setInvestorUser(data.investor);
       if (!data.password_changed) {
         setShowPasswordChange(true);
@@ -37,6 +49,40 @@ const InvestorLoginPage: React.FC = () => {
       message.error(msg);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const onVerifyMfa = async () => {
+    if (!mfaCode || mfaCode.length !== 6) { message.error('Enter the 6-digit code'); return; }
+    setMfaLoading(true);
+    try {
+      const { data } = await investorVerifyMfa(mfaEmail, mfaCode);
+      setInvestorUser(data.investor);
+      setMfaRequired(false);
+      setMfaCode('');
+      if (!data.password_changed) {
+        setShowPasswordChange(true);
+      } else {
+        message.success('Login successful');
+        navigate('/investor');
+      }
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Invalid code');
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const onResendMfa = async () => {
+    if (!pendingLoginValues) return;
+    setMfaLoading(true);
+    try {
+      const { data } = await investorLogin(pendingLoginValues.email, pendingLoginValues.password);
+      if (data.mfa_required) message.success('New code sent to your email');
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Failed to resend code');
+    } finally {
+      setMfaLoading(false);
     }
   };
 
@@ -131,57 +177,79 @@ const InvestorLoginPage: React.FC = () => {
             Enter your credentials to access your portfolio
           </Text>
 
-          <Form name="investor-login" onFinish={onFinish} layout="vertical" size="large">
-            <Form.Item
-              name="email"
-              label={<span style={{ fontWeight: 500, color: '#475569' }}>Email Address</span>}
-              rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}
-            >
-              <Input
-                prefix={<MailOutlined style={{ color: '#94a3b8' }} />}
-                placeholder="you@example.com"
-                style={{ borderRadius: 10, height: 48 }}
-              />
-            </Form.Item>
-            <Form.Item
-              name="password"
-              label={<span style={{ fontWeight: 500, color: '#475569' }}>Password</span>}
-              rules={[{ required: true, message: 'Please enter your password' }]}
-            >
-              <Input.Password
-                prefix={<LockOutlined style={{ color: '#94a3b8' }} />}
-                placeholder="Enter your password"
-                style={{ borderRadius: 10, height: 48 }}
-              />
-            </Form.Item>
-
-            <div style={{ textAlign: 'right', marginBottom: 20, marginTop: -8 }}>
-              <Link
-                onClick={() => setShowForgotPassword(true)}
-                style={{ fontSize: 13, color: '#6366f1' }}
+          {!mfaRequired ? (
+            <Form name="investor-login" onFinish={onFinish} layout="vertical" size="large">
+              <Form.Item
+                name="email"
+                label={<span style={{ fontWeight: 500, color: '#475569' }}>Email Address</span>}
+                rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}
               >
-                Forgot password?
-              </Link>
-            </div>
-
-            <Form.Item style={{ marginBottom: 16 }}>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={loading}
-                block
-                style={{
-                  borderRadius: 10,
-                  height: 48,
-                  fontWeight: 600,
-                  fontSize: 15,
-                  background: '#6366f1',
-                }}
+                <Input
+                  prefix={<MailOutlined style={{ color: '#94a3b8' }} />}
+                  placeholder="you@example.com"
+                  style={{ borderRadius: 10, height: 48 }}
+                />
+              </Form.Item>
+              <Form.Item
+                name="password"
+                label={<span style={{ fontWeight: 500, color: '#475569' }}>Password</span>}
+                rules={[{ required: true, message: 'Please enter your password' }]}
               >
-                Sign In
+                <Input.Password
+                  prefix={<LockOutlined style={{ color: '#94a3b8' }} />}
+                  placeholder="Enter your password"
+                  style={{ borderRadius: 10, height: 48 }}
+                />
+              </Form.Item>
+
+              <div style={{ textAlign: 'right', marginBottom: 20, marginTop: -8 }}>
+                <Link
+                  onClick={() => setShowForgotPassword(true)}
+                  style={{ fontSize: 13, color: '#6366f1' }}
+                >
+                  Forgot password?
+                </Link>
+              </div>
+
+              <Form.Item style={{ marginBottom: 16 }}>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  loading={loading}
+                  block
+                  style={{
+                    borderRadius: 10,
+                    height: 48,
+                    fontWeight: 600,
+                    fontSize: 15,
+                    background: '#6366f1',
+                  }}
+                >
+                  Sign In
+                </Button>
+              </Form.Item>
+            </Form>
+          ) : (
+            <div>
+              <div style={{ textAlign: 'center', marginBottom: 24 }}>
+                <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#eef2ff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+                  <MailOutlined style={{ color: '#6366f1', fontSize: 24 }} />
+                </div>
+                <Title level={4} style={{ margin: '0 0 4px', color: '#1a1a2e' }}>Check your email</Title>
+                <Text style={{ color: '#64748b', fontSize: 14 }}>We sent a 6-digit code to <strong>{mfaEmail}</strong></Text>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
+                <Input.OTP length={6} value={mfaCode} onChange={setMfaCode} formatter={(str) => str.replace(/\D/g, '')} style={{ gap: 8 }} />
+              </div>
+              <Button type="primary" block loading={mfaLoading} onClick={onVerifyMfa} style={{ borderRadius: 10, height: 48, fontWeight: 600, background: '#6366f1', marginBottom: 12 }}>
+                Verify Code
               </Button>
-            </Form.Item>
-          </Form>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Button type="link" onClick={() => { setMfaRequired(false); setMfaCode(''); }} style={{ color: '#64748b' }}>Back to login</Button>
+                <Button type="link" onClick={onResendMfa} loading={mfaLoading} style={{ color: '#6366f1' }}>Resend code</Button>
+              </div>
+            </div>
+          )}
 
           <div
             style={{

@@ -15,6 +15,7 @@ Route::post('/admin/verify-mfa', [Admin\AuthController::class, 'verifyMfa'])->mi
 
 // Investor Auth (public, rate-limited)
 Route::post('/investor/login', [Investor\AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/investor/verify-mfa', [Investor\AuthController::class, 'verifyMfa'])->middleware('throttle:5,1');
 Route::post('/investor/register', [Investor\RegisterController::class, 'store'])->middleware('throttle:3,1');
 Route::post('/investor/forgot-password', [Investor\AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
 Route::post('/investor/reset-password', [Investor\AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
@@ -32,6 +33,11 @@ Route::post('/webhooks/sumsub', [\App\Http\Controllers\Api\SumsubWebhookControll
 // M-Pesa Callbacks (public, called by Safaricom)
 Route::post('/mpesa/b2c/result', [\App\Http\Controllers\Api\MpesaCallbackController::class, 'b2cResult']);
 Route::post('/mpesa/b2c/timeout', [\App\Http\Controllers\Api\MpesaCallbackController::class, 'b2cTimeout']);
+
+// SasaPay Callbacks (public, called by SasaPay)
+Route::post('/sasapay/c2b/callback', [\App\Http\Controllers\Api\SasaPayCallbackController::class, 'c2bCallback']);
+Route::post('/sasapay/b2c/callback', [\App\Http\Controllers\Api\SasaPayCallbackController::class, 'b2cCallback']);
+Route::post('/sasapay/callback', [\App\Http\Controllers\Api\SasaPayCallbackController::class, 'genericCallback']);
 
 // Admin Routes (protected)
 Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function () {
@@ -144,8 +150,13 @@ Route::prefix('investor')->middleware(['auth:investor', 'investor'])->group(func
     Route::post('/new-contract-request', [Investor\ContractController::class, 'newContractRequest']);
     Route::get('/new-contract-requests', [Investor\ContractController::class, 'myNewContractRequests']);
 
-    // Wallet
+    // Wallet (SasaPay B2C + Mpesa fallback)
     Route::get('/wallet', [Investor\WalletController::class, 'index']);
     Route::post('/wallet/withdraw', [Investor\WalletController::class, 'withdraw']);
     Route::get('/wallet/withdrawals', [Investor\WalletController::class, 'withdrawals']);
+
+    // SasaPay — 2 accounts: C2B deposit & B2C withdrawal
+    Route::post('/sasapay/deposit', [Investor\SasaPayController::class, 'deposit']);
+    Route::get('/sasapay/balance', [Investor\SasaPayController::class, 'balance']);
+    Route::post('/sasapay/status', [Investor\SasaPayController::class, 'status']);
 });

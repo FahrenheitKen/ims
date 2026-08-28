@@ -4,6 +4,10 @@ export const investorLogin = async (email: string, password: string) => {
   await getCsrfCookie();
   return apiClient.post('/investor/login', { email, password });
 };
+export const investorVerifyMfa = async (email: string, code: string) => {
+  await getCsrfCookie();
+  return apiClient.post('/investor/verify-mfa', { email, code });
+};
 export const investorRegister = async (data: Record<string, unknown>) => {
   await getCsrfCookie();
   return apiClient.post('/investor/register', data);
@@ -41,6 +45,13 @@ export const getWallet = () => apiClient.get('/investor/wallet');
 export const requestWithdrawal = (data: { amount: number; phone_number: string }) =>
   apiClient.post('/investor/wallet/withdraw', data);
 export const getWithdrawals = (page = 1) => apiClient.get('/investor/wallet/withdrawals', { params: { page } });
+
+// SasaPay — 2-account wallet (C2B deposit / B2C withdraw)
+export const sasaPayDeposit = (data: { amount: number; phone_number: string }) =>
+  apiClient.post('/investor/sasapay/deposit', data);
+export const sasaPayBalance = () => apiClient.get('/investor/sasapay/balance');
+export const sasaPayStatus = (transaction_id: string) =>
+  apiClient.post('/investor/sasapay/status', { transaction_id });
 
 // Pre-registration (public, no auth)
 export const preRegister = (data: { email: string; country: string }) =>

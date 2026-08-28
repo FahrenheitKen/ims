@@ -45,6 +45,28 @@ class RegisterController extends Controller
             ->where('verified', true)
             ->exists();
 
+        // Check duplicate phone (normalize to 254 format)
+        $normalize = function (string $phone): string {
+            $phone = preg_replace('/\D/', '', $phone);
+            if (str_starts_with($phone, '0')) return '254' . substr($phone, 1);
+            if (str_starts_with($phone, '254')) return $phone;
+            if (str_starts_with($phone, '7') || str_starts_with($phone, '1')) return '254' . $phone;
+            return '254' . $phone;
+        };
+        $normalized = $normalize($validated['phone']);
+        $exists = Investor::where(function ($q) use ($validated, $normalized) {
+            $q->where('phone', $validated['phone'])
+              ->orWhere('phone', $normalized)
+              ->orWhere('phone', '0' . substr($normalized, 3))
+              ->orWhere('phone', '+' . $normalized);
+        })->exists();
+        if (!$exists) {
+            $exists = Investor::whereNotNull('phone')->pluck('phone')->contains(fn($p) => $normalize($p) === $normalized);
+        }
+        if ($exists) {
+            return response()->json(['message' => 'This phone number is already registered. Please use a different number.'], 422);
+        }
+
         $investor = Investor::create([
             'investor_id' => InvestmentService::generateInvestorId(),
             'first_name' => $validated['first_name'],

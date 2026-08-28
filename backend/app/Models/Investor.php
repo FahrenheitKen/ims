@@ -49,6 +49,7 @@ class Investor extends Authenticatable
             'end_date' => 'date',
             'password' => 'hashed',
             'password_changed' => 'boolean',
+            'mfa_code_expires_at' => 'datetime',
         ];
     }
 

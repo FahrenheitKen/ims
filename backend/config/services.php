@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'textsms' => [
+        'api_key' => env('TEXTSMS_API_KEY'),
+        'partner_id' => env('TEXTSMS_PARTNER_ID'),
+        'sender_id' => env('TEXTSMS_SENDER_ID', 'ZigCapital'),
+        'base_url' => env('TEXTSMS_BASE_URL', 'https://sms.textsms.co.ke/api/services'),
+    ],
+
 ];

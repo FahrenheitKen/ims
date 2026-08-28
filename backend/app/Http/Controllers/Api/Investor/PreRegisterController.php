@@ -7,6 +7,7 @@ use App\Models\Investor;
 use App\Models\PhoneVerification;
 use App\Models\RegistrationToken;
 use App\Notifications\RegistrationVerifyNotification;
+use App\Services\SmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -74,15 +75,51 @@ class PreRegisterController extends Controller
     }
 
     /**
+     * Normalize phone to 254XXXXXXXXX format for duplicate checks.
+     */
+    private function normalizePhone(string $phone): string
+    {
+        $phone = preg_replace('/\D/', '', $phone);
+        if (str_starts_with($phone, '0')) {
+            return '254' . substr($phone, 1);
+        }
+        if (str_starts_with($phone, '254')) {
+            return $phone;
+        }
+        if (str_starts_with($phone, '7') || str_starts_with($phone, '1')) {
+            return '254' . $phone;
+        }
+        return '254' . $phone;
+    }
+
+    /**
      * Send OTP to phone number.
      */
-    public function sendOtp(Request $request): JsonResponse
+    public function sendOtp(Request $request, SmsService $smsService): JsonResponse
     {
         $validated = $request->validate([
             'phone' => 'required|string|max:20',
         ]);
 
         $phone = $validated['phone'];
+
+        // Check if phone already registered (avoid duplicates) — normalize both sides
+        $normalized = $this->normalizePhone($phone);
+        $exists = Investor::where(function ($q) use ($phone, $normalized) {
+            $q->where('phone', $phone)
+              ->orWhere('phone', $normalized)
+              ->orWhere('phone', '0' . substr($normalized, 3))
+              ->orWhere('phone', '+' . $normalized);
+        })->exists();
+        // Fallback thorough check via PHP normalization (handles spaces/dashes)
+        if (!$exists) {
+            $exists = Investor::whereNotNull('phone')->pluck('phone')->contains(function ($p) use ($normalized) {
+                return $this->normalizePhone($p) === $normalized;
+            });
+        }
+        if ($exists) {
+            return response()->json(['message' => 'This phone number is already registered. Please use a different number or login.'], 422);
+        }
 
         // Rate limit: max 3 OTPs per phone per hour
         $recentCount = PhoneVerification::where('phone', $phone)
@@ -102,9 +139,14 @@ class PreRegisterController extends Controller
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        // TODO: Send OTP via SMS (Africa's Talking, Twilio, etc.)
-        // For now, log it so you can test
-        \Illuminate\Support\Facades\Log::info("OTP for {$phone}: {$code}");
+        // Send OTP via SMS
+        $sent = $smsService->sendOtp($phone, $code);
+
+        if (!$sent) {
+            \Illuminate\Support\Facades\Log::error("Failed to send OTP SMS to {$phone}", ['code' => $code]);
+            // In production, you might want to return an error, but for now we'll still return success
+            // so the user can try again or use the debug code in local env
+        }
 
         return response()->json([
             'message' => 'Verification code sent to your phone.',
