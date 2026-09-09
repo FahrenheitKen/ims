@@ -28,11 +28,7 @@ class AuthController extends Controller
 
         $investor = Auth::guard('investor')->user();
 
-        if ($investor->status === 'pending') {
-            Auth::guard('investor')->logout();
-            return response()->json(['message' => 'Your account is pending admin approval. You will be notified once your account is activated.'], 403);
-        }
-
+        // Admin approval restriction removed — pending investors can login immediately
         if ($investor->status === 'deactivated') {
             Auth::guard('investor')->logout();
             return response()->json(['message' => 'Your account has been deactivated. Please contact support.'], 403);
@@ -113,7 +109,7 @@ class AuthController extends Controller
     {
         $request->validate([
             'current_password' => 'required',
-            'new_password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(8)->mixedCase()->numbers()],
+            'new_password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(8)->mixedCase()->letters()->numbers()->symbols()->uncompromised()],
         ]);
 
         $investor = $request->user('investor');
@@ -166,7 +162,7 @@ class AuthController extends Controller
         $request->validate([
             'token' => 'required',
             'email' => 'required|email',
-            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(8)->mixedCase()->numbers()],
+            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(8)->mixedCase()->letters()->numbers()->symbols()->uncompromised()],
         ]);
 
         $status = Password::broker('investors')->reset(

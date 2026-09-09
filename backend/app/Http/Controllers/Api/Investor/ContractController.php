@@ -119,7 +119,7 @@ class ContractController extends Controller
         }
 
         $validated = $request->validate([
-            'amount' => 'required|numeric|min:50000',
+            'amount' => 'required|numeric|min:25000',
             'note' => 'nullable|string|max:500',
         ]);
 

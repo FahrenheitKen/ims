@@ -17,7 +17,7 @@ class TopUpController extends Controller
     public function store(Request $request, Investor $investor): JsonResponse
     {
         $validated = $request->validate([
-            'amount' => 'required|numeric|min:50000',
+            'amount' => 'required|numeric|min:25000',
             'date' => 'nullable|date',
             'note' => 'nullable|string|max:500',
             'contract_id' => 'nullable|exists:contracts,id',

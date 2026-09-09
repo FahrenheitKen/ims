@@ -30,12 +30,11 @@ const ReferralsPage: React.FC = () => {
       message.success(successMsg);
     }
   };
-  const copyCode = () => copyReferralLink(data?.referral_code || '', 'Referral code copied!');
   const copyLink = () => copyReferralLink(referralUrl, 'Referral link copied!');
   const shareLink = async () => {
     if (!referralUrl) return;
     if (navigator.share) {
-      try { await navigator.share({ title: 'Join Zig Capital', text: 'Invest with Zig Capital — use my referral link', url: referralUrl }); return; } catch {}
+      try { await navigator.share({ title: 'Join Zig Capital', text: 'Trade with Zig Capital — use my referral link', url: referralUrl }); return; } catch {}
     }
     copyLink();
   };
@@ -126,11 +125,10 @@ const ReferralsPage: React.FC = () => {
               {referralUrl || '--------'}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13 }}>Code: <span style={{ color: '#fff', fontWeight: 700, letterSpacing: 1 }}>{data?.referral_code || '--------'}</span></Text>
-              <Button size="small" onClick={copyCode} style={{ borderRadius: 6, fontSize: 12, background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.2)' }}>Copy Code</Button>
+              <Button size="small" onClick={copyLink} style={{ borderRadius: 6, fontSize: 12, background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.2)' }}>Copy Link</Button>
             </div>
             <Paragraph style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, marginTop: 8, marginBottom: 0 }}>
-              Share this link with friends. When they register via the link and get approved, you earn a commission from their total annual payout.
+              Share this link with friends. and earn a commission when they trade with Us
             </Paragraph>
           </div>
           <div style={{ display: 'flex', gap: 10, flexDirection: 'column' }}>

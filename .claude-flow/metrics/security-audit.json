@@ -1,0 +1,15 @@
+{
+  "timestamp": "2026-09-09T07:11:11.048Z",
+  "mode": "headless",
+  "workerType": "audit",
+  "model": "haiku",
+  "durationMs": 65751,
+  "executionId": "audit_1788937805297_b6jkg7",
+  "success": false,
+  "findings": {
+    "parseError": true,
+    "rawOutput": "Failed to authenticate: OAuth session expired and could not be refreshed\n"
+  },
+  "rawOutputPreview": "Failed to authenticate: OAuth session expired and could not be refreshed\n",
+  "rawOutputLength": 73
+}

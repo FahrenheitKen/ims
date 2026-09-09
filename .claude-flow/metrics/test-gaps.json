@@ -1,0 +1,15 @@
+{
+  "timestamp": "2026-09-09T08:15:49.144Z",
+  "mode": "headless",
+  "workerType": "testgaps",
+  "model": "sonnet",
+  "durationMs": 39362,
+  "executionId": "testgaps_1788941709782_2csu7c",
+  "success": false,
+  "findings": {
+    "sections": [],
+    "codeBlocks": []
+  },
+  "rawOutputPreview": "Failed to authenticate: OAuth session expired and could not be refreshed\n",
+  "rawOutputLength": 73
+}

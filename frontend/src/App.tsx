@@ -5,6 +5,7 @@ import { ConfigProvider, Spin } from 'antd';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import { isRegistrationIncomplete } from './utils/registration';
 
 // Landing page is the public entry point — keep it eager for fast first paint.
 import LandingPage from './pages/LandingPage';
@@ -36,6 +37,7 @@ const InvestorResetPasswordPage = lazy(() => import('./pages/investor/ResetPassw
 const InvestorRegisterPage = lazy(() => import('./pages/investor/RegisterPage'));
 const InvestorReferralsPage = lazy(() => import('./pages/investor/ReferralsPage'));
 const InvestorWalletPage = lazy(() => import('./pages/investor/WalletPage'));
+const CompleteRegistrationPage = lazy(() => import('./pages/investor/CompleteRegistrationPage'));
 
 const RouteFallback: React.FC = () => (
   <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
@@ -58,6 +60,9 @@ const InvestorRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const { investorUser, loading } = useAuth();
   if (loading) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><Spin size="large" /></div>;
   if (!investorUser) return <Navigate to="/investor/login" replace />;
+  // Investors who created an account (email + password) but have not finished
+  // the registration form cannot access the dashboard — complete it first.
+  if (isRegistrationIncomplete(investorUser)) return <Navigate to="/investor/complete-registration" replace />;
   return <>{children}</>;
 };
 
@@ -89,6 +94,7 @@ const App: React.FC = () => {
               <Route path="/investor/login" element={<InvestorLoginPage />} />
               <Route path="/investor/register" element={<InvestorRegisterPage />} />
               <Route path="/investor/reset-password" element={<InvestorResetPasswordPage />} />
+              <Route path="/investor/complete-registration" element={<CompleteRegistrationPage />} />
               <Route path="/investor" element={<InvestorRoute><InvestorLayout /></InvestorRoute>}>
                 <Route index element={<InvestorDashboardPage />} />
                 <Route path="contracts" element={<InvestorContractsPage />} />

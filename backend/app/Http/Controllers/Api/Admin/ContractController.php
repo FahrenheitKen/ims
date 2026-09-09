@@ -82,7 +82,7 @@ class ContractController extends Controller
     public function store(Request $request, Investor $investor): JsonResponse
     {
         $validated = $request->validate([
-            'amount' => 'required|numeric|min:50000',
+            'amount' => 'required|numeric|min:25000',
             'start_date' => 'nullable|date',
             'custom_interest_rate' => 'nullable|numeric|min:0|max:100',
         ]);
@@ -114,7 +114,7 @@ class ContractController extends Controller
     public function update(Request $request, Contract $contract): JsonResponse
     {
         $validated = $request->validate([
-            'total_invested' => 'required|numeric|min:50000',
+            'total_invested' => 'required|numeric|min:25000',
             'interest_rate' => 'required|numeric|min:0|max:100',
             'start_date' => 'required|date',
         ]);

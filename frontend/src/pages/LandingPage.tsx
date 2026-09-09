@@ -261,6 +261,9 @@ const LandingPage: React.FC = () => {
     ? rawPackages.filter((p: any) => p.is_active).sort((a: any, b: any) => a.sort_order - b.sort_order)
     : [];
 
+  const minInvestment = activePackages.length > 0 ? Math.min(...activePackages.map(p => Number(p.min_amount))) : 25000;
+  const minInvestmentLabel = formatKES(minInvestment);
+
   const plans = activePackages.map((pkg, i) => {
     const palette = PLAN_PALETTE[i % PLAN_PALETTE.length];
     const rateDecimal = Number(pkg.interest_rate);
@@ -446,7 +449,7 @@ const LandingPage: React.FC = () => {
             Investment
           </Title>
           <Paragraph className="hero-subtitle" style={{ color: 'rgba(255,255,255,0.85)' }}>
-            Earn up to <strong style={{ color: '#fff' }}>10% monthly returns</strong> on your investment.
+            Earn up to <strong style={{ color: '#fff' }}>10% monthly returns</strong> on your Deposit.
             Transparent, secure, and professionally managed investment plans designed for consistent growth.
           </Paragraph>
 
@@ -477,7 +480,7 @@ const LandingPage: React.FC = () => {
           </div>
 
           <div className="hero-mobile-cta">
-            <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>No minimums &middot; Start from KES 10,000</span>
+            <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>No minimums &middot; Start from {minInvestmentLabel}</span>
           </div>
 
         </div>
@@ -494,7 +497,7 @@ const LandingPage: React.FC = () => {
                 8 Years of Market Expertise, Working for You
               </Title>
               <Paragraph style={{ fontSize: 16, color: '#475569', lineHeight: 1.8, margin: '0 0 24px' }}>
-                At Zig Capital, we turn 8 years of market expertise into results. We trade across metals, forex, and indices using dynamic long-term and short-term strategies. Our primary focus is on maximizing your investment potential while implementing rigorous risk management to safeguard against major losses.
+                At Zig Capital, we turn 8 years of market expertise into results. We trade across metals, forex, and indices using dynamic long-term and short-term strategies. By pooling client deposits and managing them professionally with proven strategies, we ensure efficient capital deployment. Our primary focus is on maximising your investment potential while implementing rigorous risk management to safeguard against major losses.
               </Paragraph>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 {[
@@ -595,119 +598,127 @@ const LandingPage: React.FC = () => {
             </Paragraph>
           </div>
 
+          {!packagesLoading && plans.length > 0 && (
+            <div className="plans-carousel-wrapper" onMouseEnter={(e) => { e.currentTarget.classList.add('paused'); }} onMouseLeave={(e) => { e.currentTarget.classList.remove('paused'); }}>
+              <div className="plans-carousel-track">
+                {[...plans, ...plans, ...plans].map((plan, idx) => (
+                  <div
+                    key={`${plan.tier}-${idx}`}
+                    className="plans-carousel-card"
+                    style={{
+                      position: 'relative',
+                      background: '#fff',
+                      borderRadius: 16,
+                      padding: 32,
+                      border: plan.popular ? `2px solid ${plan.color}` : '1px solid #e5e7eb',
+                      boxShadow: plan.popular ? '0 8px 30px rgba(99,102,241,0.12)' : '0 2px 8px rgba(0,0,0,0.04)',
+                      transition: 'transform 0.2s, box-shadow 0.2s',
+                      flex: '0 0 calc(33.333% - 16px)',
+                      minWidth: 0,
+                    }}
+                  >
+                    {plan.popular && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: -13,
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          background: plan.color,
+                          color: '#fff',
+                          padding: '4px 16px',
+                          borderRadius: 12,
+                          fontSize: 12,
+                          fontWeight: 600,
+                        }}
+                      >
+                        Most Popular
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 12,
+                        background: plan.bg,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 16,
+                      }}
+                    >
+                      <RiseOutlined style={{ fontSize: 22, color: plan.color }} />
+                    </div>
+                    <Text style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>{plan.tier}</Text>
+                    <div style={{ margin: '8px 0 4px' }}>
+                      <span style={{ fontSize: 40, fontWeight: 800, color: plan.color }}>{plan.rate}</span>
+                      <span style={{ fontSize: 14, color: '#94a3b8', marginLeft: 4 }}>/ month</span>
+                    </div>
+                    <Text style={{ fontSize: 14, color: '#64748b', display: 'block', marginBottom: 20 }}>{plan.range}</Text>
+                    <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20 }}>
+                      <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.7 }}>
+                        {plan.description ? (
+                          <div>{plan.description}</div>
+                        ) : (() => {
+                          const ratePct = (plan.rateDecimal * 100).toFixed(1);
+                          const minAmt = plan.range.split(' - ')[0] || plan.range.replace('+', '');
+                          const origIdx = plans.indexOf(plan);
+                          const isHighest = origIdx === plans.length - 1;
+                          const isLowest = origIdx === 0;
+
+                          if (isLowest) {
+                            return (
+                              <>
+                                <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Start building your portfolio</div>
+                                <div style={{ marginBottom: 8 }}>Begin with {minAmt} and earn <strong style={{ color: plan.color }}>{ratePct}% monthly</strong> on your capital. A solid entry point to experience consistent, professionally managed returns.</div>
+                                <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Invest more to unlock higher return tiers.</div>
+                              </>
+                            );
+                          } else if (isHighest) {
+                            return (
+                              <>
+                                <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Maximum earning potential</div>
+                                <div style={{ marginBottom: 8 }}>Larger capital of {minAmt}+ enables our traders to take bigger, diversified positions across markets — meaning <strong style={{ color: plan.color }}>{ratePct}% monthly returns</strong> for you.</div>
+                                <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Our highest rate, rewarding your commitment.</div>
+                              </>
+                            );
+                          } else {
+                            return (
+                              <>
+                                <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Higher capital, better returns</div>
+                                <div style={{ marginBottom: 8 }}>With {minAmt}+, your capital allows for broader market exposure and stronger trading positions, unlocking <strong style={{ color: plan.color }}>{ratePct}% monthly</strong> — a higher rate than lower tiers.</div>
+                                <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Upgrade your tier anytime by topping up.</div>
+                              </>
+                            );
+                          }
+                        })()}
+                      </div>
+                    </div>
+                    <Button
+                      type={plan.popular ? 'primary' : 'default'}
+                      block
+                      size="large"
+                      onClick={() => navigate('/investor/register')}
+                      style={{
+                        marginTop: 20,
+                        borderRadius: 10,
+                        height: 44,
+                        fontWeight: 600,
+                        ...(plan.popular ? {} : { borderColor: plan.color, color: plan.color }),
+                      }}
+                    >
+                      Get Started
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {packagesLoading && (
             <div style={{ textAlign: 'center', padding: '40px 0' }}>
               <Spin size="large" />
             </div>
           )}
-          <div className="plans-grid">
-            {!packagesLoading && plans.map((plan) => (
-              <div
-                key={plan.tier}
-                style={{
-                  position: 'relative',
-                  background: '#fff',
-                  borderRadius: 16,
-                  padding: 32,
-                  border: plan.popular ? `2px solid ${plan.color}` : '1px solid #e5e7eb',
-                  boxShadow: plan.popular ? '0 8px 30px rgba(99,102,241,0.12)' : '0 2px 8px rgba(0,0,0,0.04)',
-                  transition: 'transform 0.2s, box-shadow 0.2s',
-                }}
-              >
-                {plan.popular && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: -13,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      background: plan.color,
-                      color: '#fff',
-                      padding: '4px 16px',
-                      borderRadius: 12,
-                      fontSize: 12,
-                      fontWeight: 600,
-                    }}
-                  >
-                    Most Popular
-                  </div>
-                )}
-                <div
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 12,
-                    background: plan.bg,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginBottom: 16,
-                  }}
-                >
-                  <RiseOutlined style={{ fontSize: 22, color: plan.color }} />
-                </div>
-                <Text style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>{plan.tier}</Text>
-                <div style={{ margin: '8px 0 4px' }}>
-                  <span style={{ fontSize: 40, fontWeight: 800, color: plan.color }}>{plan.rate}</span>
-                  <span style={{ fontSize: 14, color: '#94a3b8', marginLeft: 4 }}>/ month</span>
-                </div>
-                <Text style={{ fontSize: 14, color: '#64748b', display: 'block', marginBottom: 20 }}>{plan.range}</Text>
-                <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20 }}>
-                  <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.7 }}>
-                    {plan.description ? (
-                      <div>{plan.description}</div>
-                    ) : (() => {
-                      const ratePct = (plan.rateDecimal * 100).toFixed(1);
-                      const minAmt = plan.range.split(' - ')[0] || plan.range.replace('+', '');
-                      const isHighest = plans.indexOf(plan) === plans.length - 1;
-                      const isLowest = plans.indexOf(plan) === 0;
-
-                      if (isLowest) {
-                        return (
-                          <>
-                            <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Start building your portfolio</div>
-                            <div style={{ marginBottom: 8 }}>Begin with {minAmt} and earn <strong style={{ color: plan.color }}>{ratePct}% monthly</strong> on your capital. A solid entry point to experience consistent, professionally managed returns.</div>
-                            <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Invest more to unlock higher return tiers.</div>
-                          </>
-                        );
-                      } else if (isHighest) {
-                        return (
-                          <>
-                            <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Maximum earning potential</div>
-                            <div style={{ marginBottom: 8 }}>Larger capital of {minAmt}+ enables our traders to take bigger, diversified positions across markets — meaning <strong style={{ color: plan.color }}>{ratePct}% monthly returns</strong> for you.</div>
-                            <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Our highest rate, rewarding your commitment.</div>
-                          </>
-                        );
-                      } else {
-                        return (
-                          <>
-                            <div style={{ marginBottom: 10, fontWeight: 600, color: '#1a1a2e', fontSize: 14 }}>Higher capital, better returns</div>
-                            <div style={{ marginBottom: 8 }}>With {minAmt}+, your capital allows for broader market exposure and stronger trading positions, unlocking <strong style={{ color: plan.color }}>{ratePct}% monthly</strong> — a higher rate than lower tiers.</div>
-                            <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Upgrade your tier anytime by topping up.</div>
-                          </>
-                        );
-                      }
-                    })()}
-                  </div>
-                </div>
-                <Button
-                  type={plan.popular ? 'primary' : 'default'}
-                  block
-                  size="large"
-                  onClick={() => navigate('/investor/register')}
-                  style={{
-                    marginTop: 20,
-                    borderRadius: 10,
-                    height: 44,
-                    fontWeight: 600,
-                    ...(plan.popular ? {} : { borderColor: plan.color, color: plan.color }),
-                  }}
-                >
-                  Get Started
-                </Button>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
 
@@ -743,18 +754,18 @@ const LandingPage: React.FC = () => {
                   <InputNumber
                     value={calcAmount}
                     onChange={(v) => setCalcAmount(v ?? 0)}
-                    min={0}
+                    min={minInvestment}
                     max={100000000}
-                    step={10000}
-                    status={calcAmount < 50000 ? 'error' : undefined}
+                    step={25000}
+                    status={calcAmount < minInvestment ? 'error' : undefined}
                     style={{ width: '100%' }}
                     size="large"
                     formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                     parser={(v) => v!.replace(/,/g, '') as unknown as number}
                   />
-                  {calcAmount < 50000 && (
+                  {calcAmount < minInvestment && (
                     <div style={{ color: '#ff4d4f', fontSize: 13, marginTop: 6 }}>
-                      Investment cannot be less than Ksh 50,000
+                      Investment cannot be less than {minInvestmentLabel}
                     </div>
                   )}
                 </div>
@@ -1067,7 +1078,7 @@ const LandingPage: React.FC = () => {
                 label: <Text strong style={{ fontSize: 15 }}>What is the minimum investment amount?</Text>,
                 children: (
                   <Text style={{ color: '#475569', lineHeight: 1.8 }}>
-                    The minimum investment amount is KES 50,000. We offer different investment tiers — the higher your investment, the better your monthly interest rate. You can view all available packages on our investment plans section above. You also have the option to top up your investment at any time to move into a higher tier and earn better returns.
+                    The minimum investment amount is {minInvestmentLabel}. We offer different investment tiers — the higher your investment, the better your monthly interest rate. You can view all available packages on our investment plans section above. You also have the option to top up your investment at any time to move into a higher tier and earn better returns.
                   </Text>
                 ),
               },
@@ -1516,6 +1527,28 @@ const LandingPage: React.FC = () => {
           width: '100%',
         }}
       >
+        <div style={{
+          color: 'rgba(255,255,255,0.4)',
+          fontSize: 12,
+          lineHeight: 1.7,
+          maxWidth: 900,
+          margin: '0 auto 20px',
+          padding: '0 16px',
+          borderTop: '1px solid rgba(255,255,255,0.1)',
+          paddingTop: 20,
+        }}>
+          <strong style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
+            Risk Disclosure
+          </strong>
+          <br />
+          Trading financial instruments on margin involves significant risk and is not suitable for all investors.
+          Past performance is not indicative of future results. The high degree of leverage can work against you as
+          well as for you. Before deciding to trade, you should carefully consider your investment objectives, level
+          of experience, and risk appetite. There is a possibility that you could sustain a loss of some or all of
+          your initial investment. You should be aware of all the risks associated with trading and seek advice from
+          an independent financial advisor if you have any doubts. Zig Capital Ltd. does not accept liability for any
+          loss or damage arising from the use of its platform or reliance on the information provided herein.
+        </div>
         <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
           All Rights Reserved by Zig Capital Ltd. Developed by Bluechange Technology.
         </div>
@@ -1606,7 +1639,10 @@ const LandingPage: React.FC = () => {
         .trust-icon { font-size: 20px; color: #60a5fa; }
         .trust-label { font-size: 14px; font-weight: 500; }
         .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; }
-        .plans-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+        .plans-carousel-wrapper { overflow: hidden; margin: 0 -40px; padding: 0 40px; }
+        .plans-carousel-track { display: flex; gap: 24px; width: max-content; animation: scrollPlans 20s linear infinite; }
+        .plans-carousel-wrapper.paused .plans-carousel-track { animation-play-state: paused; }
+        @keyframes scrollPlans { 0% { transform: translateX(0); } 100% { transform: translateX(calc(-33.333% - 16px)); } }
         .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
         .whyus-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
         .contact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
@@ -1622,7 +1658,8 @@ const LandingPage: React.FC = () => {
 
         @media (max-width: 1024px) {
           .whyus-grid { grid-template-columns: repeat(2, 1fr); }
-          .plans-grid { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+          .plans-carousel-wrapper { margin: 0 -16px; padding: 0 16px; }
+          .plans-carousel-track { gap: 16px; }
           .contact-grid { grid-template-columns: repeat(2, 1fr); }
           .blog-featured-card { grid-template-columns: 1fr !important; }
           .blog-mini-grid { grid-template-columns: repeat(2, 1fr) !important; }
@@ -1679,7 +1716,7 @@ const LandingPage: React.FC = () => {
           .trust-label { font-size: 11px !important; font-weight: 500; white-space: nowrap; }
 
           .about-grid { grid-template-columns: 1fr !important; gap: 32px; }
-          .plans-grid { grid-template-columns: 1fr !important; }
+          .plans-carousel-card { flex: 0 0 calc(100% - 16px) !important; }
           .calc-grid { grid-template-columns: 1fr !important; gap: 24px; }
           .whyus-grid { grid-template-columns: repeat(2, 1fr) !important; }
           .contact-grid { grid-template-columns: 1fr !important; }

@@ -22,7 +22,7 @@ class RegistrationVerifyNotification extends Notification
     public function toMail(object $notifiable): \Illuminate\Notifications\Messages\MailMessage
     {
         return (new \Illuminate\Notifications\Messages\MailMessage)
-            ->subject('Verify Your Email — Zig Capital')
+            ->subject('Complete Your Registration — Zig Capital')
             ->view('emails.registration-verification', ['url' => $this->url]);
     }
 }

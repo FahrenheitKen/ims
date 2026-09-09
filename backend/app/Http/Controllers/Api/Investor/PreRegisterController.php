@@ -6,24 +6,30 @@ use App\Http\Controllers\Controller;
 use App\Models\Investor;
 use App\Models\PhoneVerification;
 use App\Models\RegistrationToken;
-use App\Notifications\RegistrationVerifyNotification;
 use App\Services\SmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 class PreRegisterController extends Controller
 {
     /**
-     * Step 1: Collect country + email, send verification email.
+     * Step 1: Collect email (country auto-detected) and create a registration token.
+     * The frontend proceeds to the password step; the token is used to create the
+     * investor account (which then emails a complete-registration link).
      */
     public function preRegister(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'email' => 'required|email|max:255',
-            'country' => 'required|string|max:100',
+            'country' => 'nullable|string|max:100',
         ]);
+
+        // Auto-detect country when not supplied by client
+        $country = $validated['country'] ?? $this->detectCountry($request);
+        if (empty($country)) {
+            $country = 'Kenya';
+        }
 
         // Check if email already registered
         if (Investor::where('email', $validated['email'])->exists()) {
@@ -33,25 +39,20 @@ class PreRegisterController extends Controller
         // Invalidate old tokens for this email
         RegistrationToken::where('email', $validated['email'])->update(['used' => true]);
 
-        // Create new token
+        // Create new token (used by the password step to create the account)
         $token = Str::random(64);
         RegistrationToken::create([
             'email' => $validated['email'],
             'token' => $token,
-            'country' => $validated['country'],
+            'country' => $country,
             'expires_at' => now()->addHours(24),
         ]);
 
-        // Build verification URL
-        $frontendUrl = config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173'));
-        $url = $frontendUrl . '/investor/register?token=' . $token;
-
-        // Send email
-        Notification::route('mail', $validated['email'])
-            ->notify(new RegistrationVerifyNotification($url));
-
         return response()->json([
-            'message' => 'Verification email sent! Check your inbox and click the link to continue registration.',
+            'message' => 'Proceed to create your password.',
+            'registration_token' => $token,
+            'email' => $validated['email'],
+            'country' => $country,
         ]);
     }
 
@@ -179,5 +180,67 @@ class PreRegisterController extends Controller
         $verification->update(['verified' => true]);
 
         return response()->json(['message' => 'Phone number verified successfully.']);
+    }
+
+    /**
+     * Detect country from IP geolocation with fallback.
+     * Priority: Cloudflare header > explicit Geo header > ipapi.co lookup
+     */
+    private function detectCountry(Request $request): ?string
+    {
+        // 1. Cloudflare or other CDN header
+        $cf = $request->header('CF-IPCountry');
+        if ($cf && strlen($cf) === 2 && strtoupper($cf) !== 'XX') {
+            $map = $this->countryCodeToName(strtoupper($cf));
+            if ($map) return $map;
+        }
+
+        // 2. Direct country header from frontend detection
+        $direct = $request->header('X-Detected-Country');
+        if ($direct && strlen($direct) > 2) {
+            return trim($direct);
+        }
+
+        // 3. Server-side IP lookup (best effort, 2s timeout)
+        try {
+            $ip = $request->ip();
+            // Skip private/local IPs
+            if (in_array($ip, ['127.0.0.1', '::1']) || str_starts_with($ip, '192.168.') || str_starts_with($ip, '10.')) {
+                return null;
+            }
+            $ctx = stream_context_create(['http' => ['timeout' => 2]]);
+            $resp = @file_get_contents("https://ipapi.co/{$ip}/country_name/", false, $ctx);
+            if ($resp && strlen(trim($resp)) > 2 && stripos($resp, 'error') === false) {
+                return trim($resp);
+            }
+            $resp2 = @file_get_contents("https://ipapi.co/{$ip}/json/", false, $ctx);
+            if ($resp2) {
+                $data = json_decode($resp2, true);
+                if (!empty($data['country_name'])) return $data['country_name'];
+            }
+        } catch (\Throwable $e) {
+            // silent fallback
+        }
+
+        return null;
+    }
+
+    private function countryCodeToName(string $code): ?string
+    {
+        $map = [
+            'KE' => 'Kenya', 'UG' => 'Uganda', 'TZ' => 'Tanzania', 'RW' => 'Rwanda',
+            'BI' => 'Burundi', 'ET' => 'Ethiopia', 'SO' => 'Somalia', 'SS' => 'South Sudan',
+            'ER' => 'Eritrea', 'DJ' => 'Djibouti', 'ZA' => 'South Africa', 'NG' => 'Nigeria',
+            'GH' => 'Ghana', 'EG' => 'Egypt', 'MA' => 'Morocco', 'BW' => 'Botswana',
+            'ZM' => 'Zambia', 'ZW' => 'Zimbabwe', 'MW' => 'Malawi', 'MZ' => 'Mozambique',
+            'NA' => 'Namibia', 'MG' => 'Madagascar', 'MU' => 'Mauritius', 'SN' => 'Senegal',
+            'CM' => 'Cameroon', 'DZ' => 'Algeria', 'TN' => 'Tunisia', 'LY' => 'Libya',
+            'SD' => 'Sudan', 'CD' => 'DR Congo', 'CG' => 'Congo', 'CI' => "Côte d'Ivoire",
+            'SL' => 'Sierra Leone', 'LR' => 'Liberia', 'GM' => 'Gambia', 'SZ' => 'Eswatini',
+            'LS' => 'Lesotho', 'GB' => 'United Kingdom', 'US' => 'United States',
+            'CA' => 'Canada', 'AU' => 'Australia', 'IN' => 'India', 'DE' => 'Germany',
+            'FR' => 'France', 'AE' => 'UAE', 'SA' => 'Saudi Arabia', 'CN' => 'China',
+        ];
+        return $map[$code] ?? null;
     }
 }

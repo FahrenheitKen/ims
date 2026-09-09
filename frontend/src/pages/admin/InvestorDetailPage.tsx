@@ -1069,7 +1069,7 @@ const InvestorDetailPage: React.FC = () => {
             custom_interest_rate: values.custom_interest_rate,
           });
         }}>
-          <Form.Item name="amount" label="Investment Amount (KES)" rules={[{ required: true, message: 'Enter amount' }, { type: 'number', min: 50000, message: 'Minimum KES 50,000' }]}>
+          <Form.Item name="amount" label="Investment Amount (KES)" rules={[{ required: true, message: 'Enter amount' }, { type: 'number', min: 25000, message: 'Minimum KES 25,000' }]}>
             <InputNumber
               style={{ width: '100%' }}
               size="large"
@@ -1104,7 +1104,7 @@ const InvestorDetailPage: React.FC = () => {
       >
         <Form form={editContractForm} layout="vertical" style={{ marginTop: 16 }}>
           <Form.Item name="total_invested" label="Invested Amount" rules={[{ required: true, message: 'Required' }]}>
-            <InputNumber style={{ width: '100%' }} min={50000} step={10000} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={v => v!.replace(/,/g, '') as any} />
+            <InputNumber style={{ width: '100%' }} min={25000} step={10000} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={v => v!.replace(/,/g, '') as any} />
           </Form.Item>
           <Form.Item name="interest_rate" label="Interest Rate (%)" rules={[{ required: true, message: 'Required' }]}>
             <InputNumber style={{ width: '100%' }} min={0} max={100} step={0.5} precision={2} />

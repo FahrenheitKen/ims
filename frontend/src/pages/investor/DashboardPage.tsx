@@ -57,22 +57,26 @@ const InvestorDashboardPage: React.FC = () => {
   const totalCredited = walletData?.wallet?.total_credited ?? 0;
   const totalWithdrawn = walletData?.wallet?.total_withdrawn ?? 0;
 
+  const affiliateUrl = referralData?.referral_code
+    ? `${window.location.origin}/investor/register?ref=${encodeURIComponent(referralData.referral_code)}`
+    : '';
+
   const copyCode = async () => {
-    const code = referralData?.referral_code;
-    if (!code) return;
+    const text = affiliateUrl || referralData?.referral_code || '';
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(code);
-      message.success('Referral code copied!');
+      await navigator.clipboard.writeText(text);
+      message.success('Affiliate link copied!');
     } catch {
       const textarea = document.createElement('textarea');
-      textarea.value = code;
+      textarea.value = text;
       textarea.style.position = 'fixed';
       textarea.style.opacity = '0';
       document.body.appendChild(textarea);
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      message.success('Referral code copied!');
+      message.success('Affiliate link copied!');
     }
   };
 
@@ -282,14 +286,14 @@ const InvestorDashboardPage: React.FC = () => {
                 <GiftOutlined style={{ color: '#fbbf24', fontSize: 20 }} />
               </div>
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>
-                Your Referral Code
+                Your Affiliate Link
               </Text>
             </div>
-            <div style={{ fontSize: 'clamp(24px, 5vw, 36px)', fontWeight: 800, color: '#fff', letterSpacing: 'clamp(3px, 1vw, 6px)', fontFamily: 'monospace', wordBreak: 'break-all', marginBottom: 6 }}>
-              {referralData?.referral_code || '--------'}
+            <div style={{ fontSize: 'clamp(14px, 2.5vw, 18px)', fontWeight: 600, color: '#fbbf24', wordBreak: 'break-all', letterSpacing: 0.3, marginBottom: 6, lineHeight: 1.4 }}>
+              {affiliateUrl || '--------'}
             </div>
             <Paragraph style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginBottom: 0, maxWidth: 400 }}>
-              Share this code with friends. Earn a commission when they register and get approved.
+              Share this link with friends and a commission when they Trade with Us.
             </Paragraph>
           </div>
           <Button
@@ -298,7 +302,7 @@ const InvestorDashboardPage: React.FC = () => {
             onClick={copyCode}
             style={{ borderRadius: 12, fontWeight: 600, height: 48, background: 'rgba(251,191,36,0.2)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.35)', fontSize: 15 }}
           >
-            Copy Code
+            Copy Link
           </Button>
         </div>
       </Card>

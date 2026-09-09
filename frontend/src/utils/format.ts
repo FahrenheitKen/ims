@@ -36,6 +36,6 @@ export const formatRate = (rate: number): string => {
 export const getFallbackRate = (amount: number): number => {
   if (amount >= 500000) return 0.25;
   if (amount >= 150000) return 0.2308;
-  if (amount >= 50000) return 0.175;
+  if (amount >= 25000) return 0.175;
   return 0;
 };

@@ -222,7 +222,7 @@ const ContractsPage: React.FC = () => {
       >
         <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
           <Form.Item name="total_invested" label="Invested Amount" rules={[{ required: true, message: 'Required' }]}>
-            <InputNumber style={{ width: '100%' }} min={50000} step={10000} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={v => v!.replace(/,/g, '') as any} />
+            <InputNumber style={{ width: '100%' }} min={25000} step={10000} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={v => v!.replace(/,/g, '') as any} />
           </Form.Item>
           <Form.Item name="interest_rate" label="Interest Rate (%)" rules={[{ required: true, message: 'Required' }]}>
             <InputNumber style={{ width: '100%' }} min={0} max={100} step={0.5} precision={2} />

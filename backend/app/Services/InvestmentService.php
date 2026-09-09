@@ -29,7 +29,8 @@ class InvestmentService
         // Fallback if no packages configured
         if ($totalInvested >= 500000) return 0.25;
         if ($totalInvested >= 150000) return 0.2308;
-        return 0.175;
+        if ($totalInvested >= 25000) return 0.175;
+        return 0;
     }
 
     public static function calculateMonthlyPayout(float $totalInvested, float $rate): float

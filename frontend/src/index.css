@@ -257,3 +257,43 @@ code {
     font-size: 11px !important;
   }
 }
+
+/* Simple mobile: scroll, grids, tables */
+html, body { height: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#root { min-height: 100dvh; height: auto; overflow: visible; }
+.ant-layout { min-height: 100dvh; height: auto; overflow: visible; }
+
+@media (max-width: 768px) {
+  .login-container, .register-container, .admin-login-container,
+  .complete-reg-root { display: block !important; min-height: auto !important; height: auto !important; overflow: visible !important; }
+  .login-container > div:nth-child(2),
+  .register-container > div:nth-child(2),
+  .admin-login-form-panel,
+  .complete-reg-outer { display: block !important; min-height: auto !important; height: auto !important; overflow: visible !important; padding: 16px !important; }
+  .ant-table-wrapper, .ant-table-body { -webkit-overflow-scrolling: touch; }
+  .ant-input, .ant-input-affix-wrapper, .ant-select-selector { font-size: 16px !important; }
+  .ant-btn { min-height: 44px; }
+  .login-branding, .register-branding, .admin-login-branding { display: none !important; }
+}
+@media (max-width: 480px) {
+  .login-container > div:nth-child(2),
+  .register-container > div:nth-child(2),
+  .admin-login-form-panel,
+  .complete-reg-outer { padding: 12px !important; }
+}
+@media (max-width: 480px) {
+  div[style*="gridTemplateColumns: '1fr 1fr'"],
+  div[style*="grid-template-columns: 1fr 1fr"] { grid-template-columns: 1fr !important; }
+  .ant-card { border-radius: 12px !important; }
+}
+/* Align icons with placeholders */
+.login-card .ant-input-prefix,
+.admin-login-card .ant-input-prefix {
+  display: inline-flex !important; align-items: center !important; margin-inline-end: 8px !important; line-height: 1 !important;
+}
+.login-card .ant-input-prefix .anticon,
+.admin-login-card .ant-input-prefix .anticon {
+  display: flex !important; align-items: center !important; font-size: 16px !important; line-height: 1 !important;
+}
+.login-card .ant-input-affix-wrapper,
+.admin-login-card .ant-input-affix-wrapper { display: inline-flex !important; align-items: center !important; }

@@ -17,6 +17,8 @@ Route::post('/admin/verify-mfa', [Admin\AuthController::class, 'verifyMfa'])->mi
 Route::post('/investor/login', [Investor\AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/investor/verify-mfa', [Investor\AuthController::class, 'verifyMfa'])->middleware('throttle:5,1');
 Route::post('/investor/register', [Investor\RegisterController::class, 'store'])->middleware('throttle:3,1');
+Route::post('/investor/create-account', [Investor\RegisterController::class, 'createAccount'])->middleware('throttle:5,1');
+Route::post('/investor/complete-profile', [Investor\RegisterController::class, 'completeProfile'])->middleware(['auth:investor', 'investor', 'throttle:10,1']);
 Route::post('/investor/forgot-password', [Investor\AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
 Route::post('/investor/reset-password', [Investor\AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
@@ -134,6 +136,8 @@ Route::prefix('investor')->middleware(['auth:investor', 'investor'])->group(func
     Route::post('/logout', [Investor\AuthController::class, 'logout']);
     Route::get('/user', [Investor\AuthController::class, 'user']);
     Route::post('/change-password', [Investor\AuthController::class, 'changePassword']);
+    // KYC for authenticated complete-registration flow
+    Route::post('/kyc/auth-token', [Investor\KycController::class, 'getAccessToken'])->middleware('throttle:10,1');
 
     Route::get('/dashboard', [Investor\DashboardController::class, 'index']);
     Route::get('/schedules', [Investor\ScheduleController::class, 'index']);

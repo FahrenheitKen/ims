@@ -67,5 +67,19 @@ export const verifyOtp = (phone: string, code: string) =>
 export const getKycAccessToken = (registrationToken: string) =>
   apiClient.post('/investor/kyc/token', { registration_token: registrationToken });
 
+// Complete registration (authenticated investor)
+export const completeInvestorProfile = async (data: Record<string, unknown>) => {
+  await getCsrfCookie();
+  return apiClient.post('/investor/complete-profile', data);
+};
+export const getKycAuthToken = async () => {
+  await getCsrfCookie();
+  return apiClient.get('/investor/kyc/auth-token');
+};
+export const createInvestorAccount = async (data: { registration_token: string; password: string; referral_code?: string | null }) => {
+  await getCsrfCookie();
+  return apiClient.post('/investor/create-account', data);
+};
+
 // Public (no auth)
 export const getPublicInvestmentPackages = () => apiClient.get('/investment-packages');

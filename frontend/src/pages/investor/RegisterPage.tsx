@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Form, Input, Button, Select, DatePicker, Steps, message, Typography, Result, Spin } from 'antd';
+import { Form, Input, Button, Select, Steps, message, Typography, Result, Spin } from 'antd';
 import {
   UserOutlined,
   PhoneOutlined,
@@ -18,9 +18,12 @@ import {
 } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCsrfCookie } from '../../api/client';
-import { preRegister, verifyRegistrationToken, sendOtp, verifyOtp, investorRegister, getKycAccessToken } from '../../api/investor';
+import { preRegister, createInvestorAccount, verifyRegistrationToken, sendOtp, verifyOtp, investorRegister, getKycAccessToken } from '../../api/investor';
 import snsWebSdk from '@sumsub/websdk';
 import dayjs from 'dayjs';
+import OdometerDatePicker from '../../components/OdometerDatePicker';
+import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
+import { getCountryDialCode, buildFullPhone } from '../../utils/countryDialCode';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -86,8 +89,14 @@ const PreRegisterFlow: React.FC = () => {
   const [step, setStep] = useState(0);
   const [country, setCountry] = useState<string | undefined>();
   const [email, setEmail] = useState('');
+  const [registrationToken, setRegistrationToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [detecting, setDetecting] = useState(true);
+  const [pwForm] = Form.useForm();
+  const [pwd, setPwd] = useState('');
+  const pwdMeetsRequirements = pwd.length >= 8 && /[a-z]/.test(pwd) && /[A-Z]/.test(pwd) && /\d/.test(pwd) && /[^A-Za-z0-9]/.test(pwd);
+  const canCreateAccount = pwdMeetsRequirements;
+  const [accountCreated, setAccountCreated] = useState(false);
 
   // Capture referral from URL (?ref= or ?referral_code=) and persist
   useEffect(() => {
@@ -95,65 +104,113 @@ const PreRegisterFlow: React.FC = () => {
     if (ref) localStorage.setItem('zig_referral_code', ref.trim().toUpperCase());
   }, [searchParams]);
 
-  const handleSendEmail = async () => {
+  // Auto-detect country of citizenship from IP (user can still change it)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('https://ipapi.co/json/', { headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        const detected = data?.country_name as string | undefined;
+        if (!active || !detected) return;
+        setCountry(prev => prev || (COUNTRIES.includes(detected) ? detected : undefined));
+      } catch {
+        /* ignore — leave empty for manual selection */
+      } finally {
+        if (active) setDetecting(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  // Step 0: country detected + email → create token and go to password step
+  const handleProceedToPassword = async () => {
     if (!email || !country) return;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) { message.error('Please enter a valid email address.'); return; }
     try {
       setLoading(true);
       await getCsrfCookie();
-      await preRegister({ email, country });
-      setSent(true);
+      const { data } = await preRegister({ email, country });
+      setRegistrationToken(data.registration_token);
+      setStep(1);
     } catch (err: any) {
-      message.error(err.response?.data?.message || 'Failed to send verification email.');
+      message.error(err.response?.data?.message || 'Failed to continue. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  if (sent) {
-    return (
-      <div className="register-container" style={{ minHeight: '100vh', display: 'flex', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
-        <BrandingPanel />
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', padding: 40 }}>
-          <div style={{ maxWidth: 480, textAlign: 'center' }}>
-            <Result
-              icon={<MailOutlined style={{ color: '#6366f1', fontSize: 64 }} />}
-              title={<span style={{ fontWeight: 700, color: '#1a1a2e' }}>Check Your Email</span>}
-              subTitle={
-                <Paragraph style={{ color: '#64748b', fontSize: 15, lineHeight: 1.7, maxWidth: 400, margin: '0 auto' }}>
-                  We've sent a verification link to <strong>{email}</strong>. Click the link in the email to continue your registration. The link expires in 24 hours.
-                </Paragraph>
-              }
-              extra={
-                <Button type="link" onClick={() => { setSent(false); setStep(0); }} style={{ color: '#6366f1', fontWeight: 600 }}>
-                  Use a different email
-                </Button>
-              }
-            />
-          </div>
-        </div>
-        <style>{responsiveCSS}</style>
-      </div>
-    );
-  }
+  const sanitizeReferralCode = (value: string) => {
+    try {
+      if (value.includes('?')) {
+        const u = new URL(value, window.location.origin);
+        const ref = u.searchParams.get('ref') || u.searchParams.get('referral_code');
+        if (ref) pwForm.setFieldsValue({ referral_code: ref.trim().toUpperCase() });
+      }
+    } catch {}
+  };
+
+  // Step 1: create password → account created; complete-registration email sent
+  const handleCreateAccount = async () => {
+    if (!registrationToken) { message.error('Session expired. Please start again.'); return; }
+    try {
+      const values = await pwForm.validateFields();
+      let referralCode = values.referral_code ? String(values.referral_code).trim().toUpperCase() : null;
+      if (referralCode && referralCode.includes('?')) {
+        try {
+          const u = new URL(referralCode, window.location.origin);
+          const ref = u.searchParams.get('ref') || u.searchParams.get('referral_code') || u.searchParams.get('referral');
+          if (ref) referralCode = ref.trim().toUpperCase();
+          else if (referralCode.includes('REF=')) referralCode = referralCode.split('REF=')[1].split('&')[0].trim().toUpperCase();
+        } catch {}
+      }
+      if (referralCode) referralCode = referralCode.slice(0, 10);
+      setLoading(true);
+      await getCsrfCookie();
+      await createInvestorAccount({
+        registration_token: registrationToken,
+        password: values.password,
+        referral_code: referralCode || null,
+      });
+      setAccountCreated(true);
+    } catch (err: any) {
+      if (err.response?.data?.errors) {
+        const firstError = Object.values(err.response.data.errors).flat()[0] as string;
+        message.error(firstError);
+      } else if (err.response?.data?.message) {
+        message.error(err.response.data.message);
+      } else if (!err.errorFields) {
+        message.error('Failed to create account. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="register-container" style={{ minHeight: '100vh', display: 'flex', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
       <BrandingPanel />
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', padding: 40, overflow: 'auto' }}>
-        <div style={{ width: '100%', maxWidth: 480 }}>
+        <div className="register-form-card" style={{ width: '100%', maxWidth: 480 }}>
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <Text style={{ color: '#6366f1', fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase' }}>
               Investor Registration
             </Text>
           </div>
           <Title level={3} style={{ textAlign: 'center', fontWeight: 700, color: '#1a1a2e', margin: '0 0 4px' }}>
-            {step === 0 ? 'Select Your Country' : 'Enter Your Email'}
+            {step === 0 ? 'Start Your Registration' : accountCreated ? 'Check Your Email' : 'Create Your Password'}
           </Title>
-          <Text style={{ display: 'block', textAlign: 'center', color: '#94a3b8', marginBottom: 32, fontSize: 14 }}>
-            {step === 0 ? 'Choose your country of citizenship to get started' : 'We\'ll send a verification link to this email'}
-          </Text>
+          {step !== 0 && (
+            <Text style={{ display: 'block', textAlign: 'center', color: '#94a3b8', marginBottom: 32, fontSize: 14, wordBreak: 'break-all', lineHeight: 1.6 }}>
+              {accountCreated ? (
+                <>We've sent a complete-registration link to <span style={{ fontWeight: 600, color: '#475569' }}>{email}</span></>
+              ) : (
+                <>Registering as <span style={{ fontWeight: 600, color: '#475569' }}>{email}</span> — set a password to create your account</>
+              )}
+            </Text>
+          )}
 
           {step === 0 ? (
             <div>
@@ -162,7 +219,9 @@ const PreRegisterFlow: React.FC = () => {
                 <Select
                   showSearch
                   size="large"
-                  placeholder="Search and select country"
+                  loading={detecting}
+                  open={detecting ? false : undefined}
+                  placeholder={detecting ? 'Detecting your country…' : 'Search and select country'}
                   value={country}
                   onChange={setCountry}
                   optionFilterProp="label"
@@ -170,23 +229,6 @@ const PreRegisterFlow: React.FC = () => {
                   options={COUNTRIES.map(c => ({ value: c, label: c }))}
                   style={{ width: '100%' }}
                 />
-              </div>
-              <Button
-                type="primary"
-                size="large"
-                block
-                disabled={!country}
-                onClick={() => setStep(1)}
-                style={{ borderRadius: 10, height: 48, fontWeight: 600, background: '#6366f1' }}
-              >
-                Next
-              </Button>
-            </div>
-          ) : (
-            <div>
-              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: '12px 16px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
-                <GlobalOutlined style={{ color: '#0284c7', fontSize: 18 }} />
-                <span style={{ color: '#0369a1', fontSize: 14 }}>Country: <strong>{country}</strong></span>
               </div>
               <div style={{ marginBottom: 24 }}>
                 <label style={{ display: 'block', fontWeight: 600, fontSize: 14, color: '#334155', marginBottom: 8 }}>Email Address</label>
@@ -197,24 +239,100 @@ const PreRegisterFlow: React.FC = () => {
                   placeholder="you@example.com"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  onPressEnter={handleSendEmail}
+                  onPressEnter={handleProceedToPassword}
                 />
               </div>
-              <div style={{ display: 'flex', gap: 12 }}>
+              <Button
+                type="primary"
+                size="large"
+                block
+                loading={loading}
+                disabled={!country || !email}
+                onClick={handleProceedToPassword}
+                style={{ borderRadius: 10, height: 48, fontWeight: 600, background: '#6366f1' }}
+              >
+                Next
+              </Button>
+            </div>
+          ) : accountCreated ? (
+            <div style={{ textAlign: 'center', padding: '32px 16px' }}>
+              <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#eef2ff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+                <MailOutlined style={{ fontSize: 32, color: '#6366f1' }} />
+              </div>
+              <Text style={{ display: 'block', fontSize: 15, color: '#475569', lineHeight: 1.7 }}>
+                Your account has been created! We've sent a link to <strong style={{ color: '#1e293b' }}>{email}</strong>.
+                <br />
+                Click the link in the email to complete your registration.
+              </Text>
+              <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '12px 16px', marginTop: 20, fontSize: 13, color: '#92400e' }}>
+                Check your spam/junk folder if you don't see the email.
+              </div>
+              <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
+                <Button
+                  type="primary"
+                  size="large"
+                  block
+                  onClick={() => navigate('/investor/login')}
+                  style={{ borderRadius: 10, height: 48, fontWeight: 600, background: '#6366f1' }}
+                >
+                  Go to Login
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Form
+                form={pwForm}
+                layout="vertical"
+                size="large"
+                onValuesChange={(changed) => {
+                  if ('password' in changed) setPwd(String(changed.password || ''));
+                }}
+              >
+              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: '12px 16px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <GlobalOutlined style={{ color: '#0284c7', fontSize: 18 }} />
+                <span style={{ color: '#0369a1', fontSize: 14 }}>Email: <strong>{email}</strong></span>
+              </div>
+              <Form.Item
+                name="password"
+                label="Password"
+                rules={[
+                  { required: true, message: 'Required' },
+                  {
+                    validator(_, value) {
+                      if (!value) return Promise.resolve();
+                      const ok = String(value).length >= 8 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value);
+                      if (ok) return Promise.resolve();
+                      return Promise.reject(new Error('Use 8+ characters with uppercase, lowercase, numbers and a special character'));
+                    },
+                  },
+                ]}
+              >
+                <Input.Password prefix={<LockOutlined style={{ color: '#94a3b8' }} />} placeholder="Create password" />
+              </Form.Item>
+              <PasswordStrengthMeter password={pwd} />
+              <Form.Item name="referral_code" label="Referral Code" extra="If you were invited, paste the referral link or code.">
+                <Input placeholder="Enter referral code or paste referral link" maxLength={100} style={{ textTransform: 'uppercase' }} onChange={(e) => sanitizeReferralCode(e.target.value)} />
+              </Form.Item>
+              <div className="reg-inline-actions" style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: 12 }}>
                 <Button size="large" onClick={() => setStep(0)} style={{ borderRadius: 10, height: 48 }}>Back</Button>
                 <Button
                   type="primary"
                   size="large"
                   block
                   loading={loading}
-                  disabled={!email}
-                  onClick={handleSendEmail}
+                  disabled={!canCreateAccount}
+                  onClick={handleCreateAccount}
                   style={{ borderRadius: 10, height: 48, fontWeight: 600, background: '#6366f1' }}
                 >
-                  Send Verification Email
+                  Create Account
                 </Button>
               </div>
-            </div>
+              {!canCreateAccount && pwd && (
+                <div style={{ marginTop: 12, fontSize: 12, color: '#94a3b8', textAlign: 'center' }}>
+                  Complete all requirements above to create your account
+                </div>
+              )}
+            </Form>
           )}
 
           <div style={{ textAlign: 'center', marginTop: 32, paddingTop: 16, borderTop: '1px solid #e5e7eb' }}>
@@ -243,10 +361,13 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
   const [tokenLoading, setTokenLoading] = useState(true);
   const [tokenError, setTokenError] = useState(false);
 
+  const oDial = tokenData ? getCountryDialCode(tokenData.country) : '';
+
   // Phone OTP state
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [otpLoading, setOtpLoading] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [debugCode, setDebugCode] = useState('');
 
@@ -339,12 +460,15 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
   }, [form, storageKey, regStep, phoneVerified, otpSent, debugCode, skipId, kycCompleted, kycStarted, geoData]);
 
   const handleSendOtp = async () => {
-    const phone = form.getFieldValue('phone');
+    if (resendCountdown > 0) return;
+    const dial = tokenData ? getCountryDialCode(tokenData.country) : '';
+    const phone = buildFullPhone(dial, form.getFieldValue('phone') || '');
     if (!phone) { message.error('Please enter your phone number.'); return; }
     try {
       setOtpLoading(true);
       const res = await sendOtp(phone);
       setOtpSent(true);
+      setResendCountdown(60);
       if (res.data.debug_code) setDebugCode(res.data.debug_code);
       message.success('Verification code sent!');
     } catch (err: any) {
@@ -354,8 +478,29 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
     }
   };
 
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const t = setTimeout(() => setResendCountdown(v => v - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCountdown]);
+
+  useEffect(() => { if (phoneVerified) setResendCountdown(0); }, [phoneVerified]);
+
+  useEffect(() => {
+    if (!otpSent || phoneVerified) return;
+    // @ts-ignore
+    if (!('OTPCredential' in window) || !navigator.credentials) return;
+    const ac = new AbortController();
+    // @ts-ignore
+    navigator.credentials.get({ otp: { transport: ['sms'] }, signal: ac.signal } as any)
+      .then((otp: any) => { if (otp && otp.code) { form.setFieldsValue({ otp_code: otp.code }); message.info('Code auto-filled from SMS'); } })
+      .catch((e: any) => { if (e?.name !== 'AbortError') console.debug('WebOTP timeout', e); });
+    return () => ac.abort();
+  }, [otpSent, phoneVerified, form]);
+
   const handleVerifyOtp = async () => {
-    const phone = form.getFieldValue('phone');
+    const dial = tokenData ? getCountryDialCode(tokenData.country) : '';
+    const phone = buildFullPhone(dial, form.getFieldValue('phone') || '');
     const code = form.getFieldValue('otp_code');
     if (!phone || !code) { message.error('Enter the verification code.'); return; }
     try {
@@ -464,7 +609,7 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
   const handleNextStep = async () => {
     if (regStep === 0) {
       try {
-        await form.validateFields(['first_name', 'last_name', 'date_of_birth', 'password', 'password_confirmation']);
+        await form.validateFields(['first_name', 'last_name', 'date_of_birth', 'password']);
         setRegStep(1);
       } catch { /* validation errors shown */ }
     } else if (regStep === 1) {
@@ -495,16 +640,15 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
       await investorRegister({
         registration_token: tokenStr,
         first_name: values.first_name,
-        second_name: values.second_name || null,
+        second_name: null,
         last_name: values.last_name,
         date_of_birth: values.date_of_birth?.format('YYYY-MM-DD'),
-        phone: values.phone,
+        phone: values.phone ? buildFullPhone(oDial, values.phone) : undefined,
         id_type: null,
         address: values.address || null,
         latitude: geoData?.lat ?? null,
         longitude: geoData?.lng ?? null,
         password: values.password,
-        password_confirmation: values.password_confirmation,
         referral_code: referralCode || null,
       });
       localStorage.removeItem(storageKey);
@@ -567,7 +711,7 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
   return (
     <div className="register-container" style={{ minHeight: '100vh', display: 'flex', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', padding: 40, overflow: 'auto' }}>
-        <div style={{ width: '100%', maxWidth: 560 }}>
+        <div className="register-form-card" style={{ width: '100%', maxWidth: 560 }}>
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <Text style={{ color: '#6366f1', fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase' }}>Complete Registration</Text>
           </div>
@@ -592,25 +736,19 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
           </div>
 
           <Form form={form} layout="vertical" size="large" onValuesChange={persistFormValues}>
-            {/* Step 0: Personal Details */}
+            {/* Step 0: Personal Details - vertical without middle name */}
             <div style={{ display: regStep === 0 ? 'block' : 'none' }}>
-              <div className="reg-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
-                <Form.Item name="first_name" label="First Name" rules={[{ required: true, message: 'Required' }]}>
-                  <Input placeholder="First name" />
-                </Form.Item>
-                <Form.Item name="second_name" label="Middle Name">
-                  <Input placeholder="Middle name (optional)" />
-                </Form.Item>
-                <Form.Item name="last_name" label="Last Name" rules={[{ required: true, message: 'Required' }]}>
-                  <Input placeholder="Last name" />
-                </Form.Item>
-                <Form.Item name="date_of_birth" label="Date of Birth" rules={[{ required: true, message: 'Required' }]}>
-                  <DatePicker
-                    style={{ width: '100%' }}
-                    placeholder="Select date"
-                    disabledDate={(d) => d && d.isAfter(new Date())}
-                    format="DD/MM/YYYY"
-                  />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                <div className="reg-name-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                  <Form.Item name="first_name" label="First Name" rules={[{ required: true, message: 'Required' }]}>
+                    <Input placeholder="First name" />
+                  </Form.Item>
+                  <Form.Item name="last_name" label="Last Name" rules={[{ required: true, message: 'Required' }]}>
+                    <Input placeholder="Last name" />
+                  </Form.Item>
+                </div>
+                <Form.Item name="date_of_birth" label="Date of Birth" rules={[{ required: true, message: 'Please select your date of birth' }, { validator: (_:unknown, v:dayjs.Dayjs)=>{ if(!v) return Promise.resolve(); if(!dayjs.isDayjs(v)||!v.isValid()) return Promise.reject(new Error('Invalid date')); if(v.isAfter(dayjs(),'day')) return Promise.reject(new Error('Cannot be in future')); return Promise.resolve(); } }]}>
+                  <OdometerDatePicker />
                 </Form.Item>
               </div>
               <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: '12px 16px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -627,22 +765,6 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
                   ]}
                 >
                   <Input.Password prefix={<LockOutlined style={{ color: '#94a3b8' }} />} placeholder="Create password" />
-                </Form.Item>
-                <Form.Item
-                  name="password_confirmation"
-                  label="Confirm Password"
-                  dependencies={['password']}
-                  rules={[
-                    { required: true, message: 'Required' },
-                    ({ getFieldValue }) => ({
-                      validator(_, value) {
-                        if (!value || getFieldValue('password') === value) return Promise.resolve();
-                        return Promise.reject(new Error('Passwords do not match'));
-                      },
-                    }),
-                  ]}
-                >
-                  <Input.Password prefix={<LockOutlined style={{ color: '#94a3b8' }} />} placeholder="Confirm password" />
                 </Form.Item>
               </div>
               <Form.Item name="referral_code" label="Referral Code" extra="If you were invited, paste the referral link or code. It auto-fills when you use a referral link.">
@@ -668,39 +790,51 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
               </div>
               <Form.Item name="phone" label="Phone Number" rules={[{ required: true, message: 'Required' }]}>
                 <Input
-                  placeholder="e.g. +254712345678"
+                  className="reg-phone-input"
+                  placeholder={oDial ? 'XXX XXX XXX' : '+254 XXX XXX XXX'}
                   disabled={phoneVerified}
-                  suffix={phoneVerified ? <CheckOutlined style={{ color: '#16a34a' }} /> : null}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  prefix={oDial ? <span className="reg-phone-code">{oDial}</span> : undefined}
+                  suffix={phoneVerified ? <span className="reg-phone-check"><CheckOutlined style={{ color: '#16a34a' }} /></span> : null}
                 />
               </Form.Item>
               {!phoneVerified && !otpSent && (
                 <Button type="primary" onClick={handleSendOtp} loading={otpLoading} style={{ borderRadius: 8, background: '#6366f1', marginBottom: 16 }}>
-                  Send Verification Code
+                  Verify Phone
                 </Button>
               )}
               {otpSent && !phoneVerified && (
                 <div>
                   <Form.Item name="otp_code" label="Verification Code" rules={[{ required: true, message: 'Enter the 6-digit code' }, { len: 6, message: 'Enter all 6 digits' }]}>
+                    {/* @ts-ignore autocomplete for WebOTP */}
                     <Input.OTP
                       length={6}
                       autoFocus
                       formatter={(str) => str.replace(/\D/g, '')}
                       style={{ display: 'flex', justifyContent: 'center', gap: 8 }}
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                     />
                   </Form.Item>
+                  <input type="text" inputMode="numeric" autoComplete="one-time-code" name="otp_code" style={{ position: 'absolute', opacity: 0, height: 0, width: 0, pointerEvents: 'none' }} aria-hidden tabIndex={-1} onChange={e => { const v = e.target.value.replace(/\D/g,'').slice(0,6); if(v.length===6) form.setFieldsValue({otp_code: v}); }} />
                   {debugCode && (
                     <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: 13, color: '#92400e' }}>
                       <strong>Dev mode:</strong> Your code is <strong>{debugCode}</strong>
                     </div>
                   )}
-                  <div style={{ display: 'flex', gap: 12 }}>
+                  <div className="reg-otp-actions" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                     <Button type="primary" onClick={handleVerifyOtp} loading={verifyingOtp} style={{ borderRadius: 8, background: '#6366f1' }}>
                       Verify Code
                     </Button>
-                    <Button type="link" onClick={handleSendOtp} loading={otpLoading} style={{ color: '#6366f1' }}>
-                      Resend Code
+                    <Button type="link" onClick={handleSendOtp} loading={otpLoading} disabled={resendCountdown > 0} style={{ color: resendCountdown > 0 ? '#94a3b8' : '#6366f1', padding: 0 }}>
+                      {resendCountdown > 0 ? `Resend in ${String(Math.floor(resendCountdown/60)).padStart(1,'0')}:${String(resendCountdown%60).padStart(2,'0')}` : 'Resend Code'}
                     </Button>
+                  </div>
+                  <div style={{ marginTop: 8, fontSize: 12, color: resendCountdown > 0 ? '#64748b' : '#94a3b8' }}>
+                    {resendCountdown > 0 ? `You can request a new code in ${resendCountdown}s` : "Didn't receive the code? Tap Resend"}
+                    <span style={{ display: 'block', marginTop: 4, color: '#94a3b8', fontSize: 11 }}>On Android/Chrome the code can auto-fill from your SMS.</span>
                   </div>
                 </div>
               )}
@@ -841,7 +975,7 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
           </Form>
 
           {/* Navigation Buttons */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20 }}>
+          <div className="register-nav" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20 }}>
             <Button disabled={regStep === 0} onClick={() => setRegStep(s => s - 1)} style={{ borderRadius: 8 }}>Back</Button>
             {regStep < 3 ? (
               <Button type="primary" onClick={handleNextStep} style={{ borderRadius: 8, background: '#6366f1', fontWeight: 600 }}>Next</Button>
@@ -864,25 +998,100 @@ const RegistrationFlow: React.FC<{ tokenStr: string }> = ({ tokenStr }) => {
 };
 
 const responsiveCSS = `
+  /* ── Base (PC) ───────────────────────────── */
+  .register-form-card { max-width: 560px !important; margin: 0 auto !important; }
+  .register-form-card .ant-form-item { margin-bottom: 20px !important; }
+  .register-form-card .ant-form-item-label > label { font-size: 14px !important; color: #475569 !important; font-weight: 500 !important; }
+  .register-form-card .ant-input,
+  .register-form-card .ant-input-affix-wrapper,
+  .register-form-card .ant-input-number,
+  .register-form-card .ant-picker,
+  .register-form-card .ant-input-group-addon { font-size: 15px !important; border-radius: 10px !important; }
+  .register-form-card .ant-input-group { width: 100% !important; }
+  .register-form-card .ant-input-group-addon { border-radius: 10px 0 0 10px !important; }
+  .reg-name-row { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 16px !important; }
+  .reg-inline-actions { display: grid !important; grid-template-columns: 1fr 1.6fr !important; gap: 12px !important; }
+  .reg-inline-actions > .ant-btn { height: 48px !important; border-radius: 10px !important; font-weight: 600 !important; }
+  .reg-phone-input.ant-input-affix-wrapper { display: flex !important; align-items: center !important; }
+  .reg-phone-code { font-weight: 600 !important; font-size: 16px !important; color: #334155 !important; margin-right: 8px !important; padding-right: 10px !important; border-right: 1px solid #e2e8f0 !important; line-height: 1 !important; }
+  .reg-phone-check.ant-input-suffix { margin-left: 8px !important; }
+  .reg-otp-actions { display: flex !important; align-items: center !important; flex-wrap: wrap !important; gap: 12px !important; }
+  .register-nav { display: flex !important; justify-content: space-between !important; align-items: center !important; gap: 12px !important; margin-top: 20px !important; padding-top: 16px !important; border-top: 1px solid #eef2f7 !important; }
+  .register-nav > .ant-btn { min-width: 120px !important; height: 44px !important; border-radius: 10px !important; font-weight: 600 !important; font-size: 15px !important; }
+  .ant-otp-input { width: 48px !important; height: 56px !important; font-size: 22px !important; font-weight: 700 !important; border-radius: 10px !important; text-align: center !important; }
+
+  /* ── ≤ 1024px (loose tablet/laptop) ───────── */
+  @media (max-width: 1024px) {
+    .register-branding { flex-basis: 32% !important; }
+  }
+
+  /* ── ≤ 768px (tablet / large phone) ──────── */
   @media (max-width: 768px) {
+    html, body { overflow-x: hidden !important; }
     .register-branding { display: none !important; }
-    .register-container > div:nth-child(2) { padding: 24px 16px !important; }
+    .register-container { display: block !important; min-height: 100dvh !important; }
+    .register-container > div:nth-child(2) { padding: 24px 16px !important; display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; overflow: visible !important; }
+    .register-form-card { max-width: 100% !important; width: 100% !important; box-sizing: border-box !important; }
     .reg-steps { display: none !important; }
-    .reg-form-grid { grid-template-columns: 1fr !important; }
+    .reg-name-row { grid-template-columns: 1fr 1fr !important; gap: 14px !important; }
+    .register-form-card .ant-input,
+    .register-form-card .ant-input-affix-wrapper,
+    .register-form-card .ant-input-number,
+    .register-form-card .ant-picker { min-height: 46px !important; font-size: 16px !important; }
+    .register-form-card .ant-input-group-addon { min-height: 46px !important; padding: 0 12px !important; font-size: 15px !important; }
+    .register-form-card .ant-btn:not(.ant-btn-link):not(.ant-btn-background-ghost):not([disabled]) { height: 46px !important; }
+    .register-nav > .ant-btn { flex: 1 1 auto !important; min-width: 0 !important; height: 48px !important; }
+    .ant-otp-input { width: 44px !important; height: 50px !important; font-size: 20px !important; }
+    .odo-picker { padding: 10px 8px !important; border-radius: 10px !important; }
+    .odo-wheels { gap: 4px !important; }
+    .odo-wheels .odo-item { font-size: 13px !important; }
+    .odo-wheels > div > div:first-child { font-size: 11px !important; letter-spacing: 0.2px !important; }
+    .odo-hint { font-size: 11px !important; }
+    .odo-summary { font-size: 11px !important; }
   }
+
+  /* ── ≤ 480px (mobile) ────────────────────── */
   @media (max-width: 480px) {
-    .register-container > div:nth-child(2) { padding: 16px 12px !important; align-items: flex-start !important; }
+    .register-container > div:nth-child(2) { padding: 16px 14px !important; }
+    .reg-name-row { grid-template-columns: 1fr !important; gap: 0 !important; }
+    .reg-inline-actions { grid-template-columns: 1fr !important; gap: 10px !important; }
+    .reg-inline-actions > .ant-btn { width: 100% !important; height: 46px !important; }
+    .register-form-card .ant-form-item-label > label { font-size: 13px !important; }
+    .register-form-card .ant-input,
+    .register-form-card .ant-input-affix-wrapper,
+    .register-form-card .ant-input-number,
+    .register-form-card .ant-picker { min-height: 44px !important; font-size: 16px !important; }
+    .register-form-card .ant-input-group-addon { min-height: 44px !important; font-size: 15px !important; padding: 0 10px !important; }
+    .register-form-card .ant-btn:not(.ant-btn-link):not(.ant-btn-background-ghost):not([disabled]) { height: 44px !important; }
+    .register-nav > .ant-btn { height: 46px !important; font-size: 15px !important; }
+    .reg-otp-actions { flex-direction: column !important; align-items: stretch !important; gap: 8px !important; }
+    .reg-otp-actions .ant-btn-link { width: auto !important; text-align: center !important; }
+    .ant-otp-input { width: 42px !important; height: 48px !important; font-size: 18px !important; }
+    .odo-wheels .odo-item { font-size: 12px !important; }
+    .odo-wheels > div > div:first-child { font-size: 10px !important; }
+    .odo-hint { font-size: 10px !important; }
+    .odo-summary { font-size: 10px !important; }
   }
-  .ant-otp-input {
-    width: 48px !important;
-    height: 56px !important;
-    font-size: 22px !important;
-    font-weight: 700 !important;
-    border-radius: 10px !important;
-    text-align: center;
-  }
+
+  /* ── ≤ 400px (small phone) ───────────────── */
   @media (max-width: 400px) {
-    .ant-otp-input { width: 42px !important; height: 50px !important; font-size: 20px !important; }
+    .register-container > div:nth-child(2) { padding: 12px 12px !important; }
+    .register-form-card .ant-input,
+    .register-form-card .ant-input-affix-wrapper,
+    .register-form-card .ant-input-number,
+    .register-form-card .ant-picker { min-height: 42px !important; }
+    .register-form-card .ant-btn:not(.ant-btn-link):not(.ant-btn-background-ghost):not([disabled]) { height: 42px !important; font-size: 14px !important; }
+    .register-nav { gap: 8px !important; }
+    .register-nav > .ant-btn { height: 44px !important; font-size: 14px !important; }
+    .ant-otp-input { width: 38px !important; height: 44px !important; font-size: 17px !important; }
+    .odo-wheels .odo-item { font-size: 11px !important; }
+    .odo-wheels > div > div:first-child { font-size: 9px !important; }
+  }
+
+  /* ── ≤ 360px (tiny phone) ────────────────── */
+  @media (max-width: 360px) {
+    .ant-otp-input { width: 34px !important; height: 40px !important; font-size: 16px !important; }
+    .register-container > div:nth-child(2) > div { box-sizing: border-box !important; }
   }
 `;
 

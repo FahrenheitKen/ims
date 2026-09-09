@@ -154,6 +154,7 @@ const InvestorLoginPage: React.FC = () => {
 
       {/* Right Panel - Login Form */}
       <div
+        className="login-form-panel"
         style={{
           flex: 1,
           display: 'flex',
@@ -163,7 +164,12 @@ const InvestorLoginPage: React.FC = () => {
           padding: '40px',
         }}
       >
-        <div style={{ width: '100%', maxWidth: 400 }}>
+        <div className="login-card" style={{ width: '100%', maxWidth: 400 }}>
+          <div className="login-mobile-topbar" style={{ display: 'none', marginBottom: 12 }}>
+            <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/')} style={{ color: '#64748b', fontSize: 13, padding: 0 }}>
+              Back to Home
+            </Button>
+          </div>
           {/* Mobile logo (hidden on desktop via inline check) */}
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <Text style={{ color: '#6366f1', fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase' }}>
@@ -185,7 +191,7 @@ const InvestorLoginPage: React.FC = () => {
                 rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}
               >
                 <Input
-                  prefix={<MailOutlined style={{ color: '#94a3b8' }} />}
+                  prefix={<MailOutlined style={{ color: '#94a3b8', fontSize: 16, display: 'flex' }} />}
                   placeholder="you@example.com"
                   style={{ borderRadius: 10, height: 48 }}
                 />
@@ -196,7 +202,7 @@ const InvestorLoginPage: React.FC = () => {
                 rules={[{ required: true, message: 'Please enter your password' }]}
               >
                 <Input.Password
-                  prefix={<LockOutlined style={{ color: '#94a3b8' }} />}
+                  prefix={<LockOutlined style={{ color: '#94a3b8', fontSize: 16, display: 'flex' }} />}
                   placeholder="Enter your password"
                   style={{ borderRadius: 10, height: 48 }}
                 />
@@ -400,6 +406,7 @@ const InvestorLoginPage: React.FC = () => {
         }
         @media (max-width: 768px) {
           .login-branding { display: none !important; }
+          .login-mobile-topbar { display: block !important; }
           .login-container > div:nth-child(2) { padding: 24px 16px !important; }
         }
         @media (max-width: 480px) {

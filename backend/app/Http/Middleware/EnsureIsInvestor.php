@@ -15,7 +15,8 @@ class EnsureIsInvestor
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        if ($investor->status !== 'active') {
+        // Allow pending investors to access portal (admin approval no longer required)
+        if (!in_array($investor->status, ['active', 'pending'])) {
             \Illuminate\Support\Facades\Auth::guard('investor')->logout();
             return response()->json(['message' => 'Account is not active'], 403);
         }

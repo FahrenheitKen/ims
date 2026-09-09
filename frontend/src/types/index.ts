@@ -19,6 +19,10 @@ export interface Investor {
   address: string;
   city: string;
   country: string;
+  date_of_birth: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  phone_verified: boolean | null;
   tax_id: string | null;
   next_of_kin_name: string | null;
   next_of_kin_phone: string | null;

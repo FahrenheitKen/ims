@@ -449,7 +449,7 @@ const MONTHS = 12;
 
 const NewContractModal: React.FC<NewContractModalProps> = ({ open, form, loading, getRate, onCancel, onSubmit }) => {
   const amountValue: number | undefined = Form.useWatch('amount', form);
-  const amount = amountValue && amountValue >= 50000 ? amountValue : 0;
+  const amount = amountValue && amountValue >= 25000 ? amountValue : 0;
   const rate = amount > 0 ? getRate(amount) : 0;
   const totalInterest = amount * rate * MONTHS;
   const monthlyPayout = amount > 0 ? (amount + totalInterest) / MONTHS : 0;
@@ -480,15 +480,15 @@ const NewContractModal: React.FC<NewContractModalProps> = ({ open, form, loading
           label="Investment Amount (KES)"
           rules={[
             { required: true, message: 'Please enter an amount' },
-            { type: 'number', min: 50000, message: 'Minimum investment is KES 50,000' },
+            { type: 'number', min: 25000, message: 'Minimum investment is KES 25,000' },
           ]}
         >
           <InputNumber
             style={{ width: '100%' }}
-            min={50000}
+            min={25000 as number}
             step={10000}
             formatter={v => `KES ${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-            parser={v => Number(v!.replace(/KES\s?|(,*)/g, '')) as unknown as 50000}
+            parser={v => Number(v!.replace(/KES\s?|(,*)/g, '')) as unknown as number}
             placeholder="e.g. 150,000"
           />
         </Form.Item>

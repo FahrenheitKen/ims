@@ -1,12 +1,10 @@
 {
   "mcpServers": {
-    "claude-flow": {
-      "command": "cmd",
+    "ruflo": {
+      "command": "npx",
       "args": [
-        "/c",
-        "npx",
         "-y",
-        "@claude-flow/cli@latest",
+        "ruflo@latest",
         "mcp",
         "start"
       ],

@@ -361,7 +361,7 @@ const ContractDetailPage: React.FC = () => {
         <Form form={topUpForm} layout="vertical" onFinish={(values) => {
           topUpMutation.mutate({ ...values, date: values.date?.format('YYYY-MM-DD') });
         }}>
-          <Form.Item name="amount" label="Top Up Amount (KES)" rules={[{ required: true }, { type: 'number', min: 50000, message: 'Minimum 50,000' }]}>
+          <Form.Item name="amount" label="Top Up Amount (KES)" rules={[{ required: true }, { type: 'number', min: 25000, message: 'Minimum 25,000' }]}>
             <InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={v => v!.replace(/,/g, '') as unknown as number} />
           </Form.Item>
           <Form.Item name="date" label="Date"><DatePicker style={{ width: '100%' }} defaultValue={dayjs()} /></Form.Item>

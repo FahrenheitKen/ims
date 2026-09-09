@@ -33,7 +33,7 @@
                 Welcome to <strong style="color:#1e293b;">Zig Capital</strong>! You're one step away from creating your investment account.
               </div>
               <div style="font-size:15px;color:#334155;line-height:1.6;margin-top:8px;">
-                Click the button below to verify your email and continue your registration.
+                Click the button below to set your password and complete your registration.
               </div>
             </td>
           </tr>
@@ -42,7 +42,7 @@
           <tr>
             <td style="padding:20px 40px 12px;text-align:center;">
               <a href="{{ $url }}" target="_blank" style="display:inline-block;background:linear-gradient(135deg,#6366f1 0%,#4f46e5 100%);color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;padding:16px 36px;border-radius:10px;box-shadow:0 4px 14px rgba(99,102,241,0.35);">
-                Continue Registration
+                Complete Registration
               </a>
             </td>
           </tr>
